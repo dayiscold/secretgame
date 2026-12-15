@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101410"><title>После смены</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head><body>
+<canvas id="view" aria-label="Трёхмерная сцена офиса"></canvas><div class="vignette"></div>
+<main id="menu">
+<header><span class="mark" aria-hidden="true">▥</span><strong>Служба наблюдения</strong><span class="feed"><i></i> Камера 05</span></header>
+<section class="titleblock"><div class="eyebrow"><span></span> 18+ · Резкие звуки и скримеры</div>
+<h1>После<br><em>смены</em><b>.</b></h1>
+<p>Последняя смена окончена. В здании погас свет.<br>Кто-то всё ещё ходит по этажам.</p>
+<div class="actions"><button id="new" class="primary" disabled>Загрузка офиса…</button><button id="continue" hidden>Продолжить</button><button id="lan" disabled>Локальная сеть</button><button id="settings">Настройки</button></div></section>
+<footer><span>Офисный корпус <b>/</b> Этажи 03—05</span><span>Видеонаблюдение <b>·</b> <time id="clock">21:48:00</time></span></footer>
+</main>
+<div id="hud" hidden><div class="floor">Этаж <b id="level">03</b></div><div id="lan-status" hidden></div><div class="objective"><small id="chapter">Задача</small><span id="objective"></span></div><div id="aim"></div><div id="prompt"></div><div id="toast" role="status"></div><div id="battery"></div><div class="hints">E · действие　 F · фонарь　 M · план　 I · инвентарь　 Esc · пауза</div></div>
+<dialog id="dialog"><form method="dialog" id="panel"></form></dialog>
+<script type="module" src="./src/main.js"></script>
+</body></html>

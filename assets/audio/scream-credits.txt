@@ -1,0 +1,16 @@
+SFX by Dan Knoflicek (Macro)
+Screaming — Scream 1, Scream 2, Scream 3, Scream 4, Scream 5
+Source: https://opengameart.org/content/screaming
+License: Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+
+The game changes playback level and applies positional filtering and reverb.
+
+Female high-pitched scream SFX by WuxiaScrub
+Source: https://opengameart.org/content/female-high-pitched-scream-sfx
+License: Creative Commons CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+
+File: monster-female-screams.ogg, distributed unchanged.
+The game selects takes, changes pitch, blends a second vocal layer, and applies
+positional filtering and reverb during playback.

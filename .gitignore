@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.qa/
+.idea/
+
+# Private office photos and source archives
+officephoto/
+officephoto*.zip
+officephoto*.7z
+officephoto*.rar
+IMG_*.[Jj][Pp][Gg]
+IMG_*.[Jj][Pp][Ee][Gg]
+IMG_*.[Hh][Ee][Ii][Cc]

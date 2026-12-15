@@ -1,0 +1,43 @@
+[1207/141108.471:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/141108.473:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/141108.473:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/141522.488:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:476] GPU state invalid after WaitForGetOffsetInRange.
+[1207/141522.488:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:277] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[1207/141522.489:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:277] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[1207/141525.875:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/141653.950:ERROR:gpu\ipc\client\command_buffer_proxy_impl.cc:277] ContextResult::kTransientFailure: Failed to send GpuControl.CreateCommandBuffer.
+[1207/142929.005:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/142929.006:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/142929.007:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/142948.205:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/142954.626:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143115.594:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143121.621:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143125.881:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143127.229:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143130.118:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143235.546:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143244.027:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143244.027:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143244.028:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143316.957:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143316.958:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143316.958:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143347.688:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143431.308:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/143435.142:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143435.143:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/143435.143:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/144817.369:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/145020.746:WARNING:services\audio\sync_reader.cc:175] SyncReader::Read timed out, audio glitch count=10
+[1207/145020.903:WARNING:services\audio\sync_reader.cc:175] SyncReader::Read timed out, audio glitch count=20
+[1207/145021.060:WARNING:services\audio\sync_reader.cc:175] SyncReader::Read timed out, audio glitch count=30
+[1207/145021.219:WARNING:services\audio\sync_reader.cc:175] SyncReader::Read timed out, audio glitch count=40
+[1207/145021.647:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/145158.015:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1207/145241.092:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1207/145253.702:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1208/092259.021:WARNING:services\audio\sync_reader.cc:154] ASR: No room in socket buffer.: Идет закрытие канала. (0xE8)
+[1208/092651.725:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1208/092651.727:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1208/092651.728:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:260] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
