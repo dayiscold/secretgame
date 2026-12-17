@@ -7,6 +7,7 @@ import {furnishService} from './office-details.js';
 import {campaignProps} from './campaign-props.js';
 import {createIndirectLight} from './indirect-light.js';
 import {drawFloorMap} from './floor-map.js';
+import {floorColors,addLandmarks} from './landmarks.js';
 
 const H=3.6, R=.245;
 const directions={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]};
@@ -63,7 +64,12 @@ function fitRoom(poly){
 
 export function buildWorld(scene) {
   const m=palette();
-  for(const [k,c] of Object.entries({binderGreen:0x5b7467,binderWine:0x864949,binderBlue:0x535679,binderGrey:0x5c6060}))
+  const panes=[], landmarks=[];
+  for(const [floor,color] of Object.entries(floorColors))
+    m['band'+floor]=new THREE.MeshStandardMaterial({color,roughness:.58,emissive:color,emissiveIntensity:.065});
+  m.replay.color.setScalar(.02);
+  m.replay.emissiveIntensity=0;
+  for(const [k,c] of Object.entries({binderGreen:0x5b7467,binderWine:0x864949,binderBlue:0x535679,binderGrey:0x5c6060,archiveViolet:0x574767}))
     m[k]=new THREE.MeshStandardMaterial({color:c,roughness:.65});
   const cube=new THREE.BoxGeometry(1,1,1);
   const cylinder=new THREE.CylinderGeometry(1,1,1,8);
@@ -326,6 +332,7 @@ export function buildWorld(scene) {
         if(glazing){
           box(x,.49,z,w,.98,.15,'plaster',angle);box(x,2.91,z,w,.42,.15,'plaster',angle);
           box(x,1.85,z,w,1.73,.076,'window',angle);
+          panes.push({x,z,w,ux,uz,nx,nz,room:fromRoom,floor:currentFloor});
           const count=Math.ceil(w/1.35);
           for(let k=0;k<=count;k++){
             const along=w*(k/count-.5);box(x+ux*along,1.85,z+uz*along,.057,1.73,.16,'white',angle);
@@ -353,6 +360,13 @@ export function buildWorld(scene) {
         }else{
           const height=stairWall?H:3.12;
           box(x,height/2,z,w,height,.14,stairWall?'stairWall':'plaster',angle);
+          // A painted wayfinding stripe follows the actual corridor wall, stopping at openings.
+          for(const s of [-1,1]){
+            if(!layout.halls.some(hall=>inside(hall,x+nx*s*.16,z+nz*s*.16)))continue;
+            const bx=x+nx*s*.073,bz=z+nz*s*.073;
+            box(bx,1.02,bz,w,.134,.009,'band'+currentFloor,angle);
+            box(bx,.916,bz,w,.016,.009,'band'+currentFloor,angle);
+          }
         }
         box(x,.06,z,w,.12,.17,'trim',angle);bounds(x,z,w,.14,true,angle);
       }
@@ -600,11 +614,18 @@ export function buildWorld(scene) {
       group.add(handle);
       lever={open:false,amount:0,apply(v){handle.rotation.x=(v-.5)*2.1;}};
       transientProps.push(lever);
-    }else if(device==='echo'){
+    }else if(device==='echo' || type==='nightPhone' || type==='silentPhone'){
       part(0,1.42,0,.46,.54,.2,'plastic');
       part(.06,1.43,.107,.29,.45,.025,'white');
-      part(-.13,1.43,.13,.06,.33,.06,'frame');
-      for(const y of [1.32,1.54])part(-.13,y,.16,.12,.10,.079,'black');
+      const dropped=type==='silentPhone';
+      const receiver=dropped ? .83 : 1.43;
+      part(-.13,receiver,.13,.06,.33,.06,'frame');
+      for(const y of [receiver-.11,receiver+.11])part(-.13,y,.16,.12,.10,.079,'black');
+      if(dropped){
+        const cord=(u,h,v,u2,h2,v2)=>rod(x-oz*u-ox*v,h,z+ox*u-oz*v,x-oz*u2-ox*v2,h2,z+ox*u2-oz*v2,.007,'black');
+        cord(-.13,receiver+.15,.13,-.108,1.07,.116);
+        cord(-.108,1.07,.116,-.053,1.18,.076);
+      }
       for(let i=0;i<5;i++)part(.04,1.47-i*.019,.126,.118,.008,.012,'frame');
       for(const u of [-.018,.055,.128])part(u,1.284,.135,.041,.039,.025,'frame');
       part(.142,1.505,.134,.022,.021,.014,'green');
@@ -749,6 +770,7 @@ export function buildWorld(scene) {
       if(f<5)emergency(stair.x,3.98,stair.z-8.99,0,true);
     }
     corridorDetails();
+    landmarks.push(addLandmarks({floor:f,box,rod,group}));
     buildLift(layout.lift);
     for(const area of layout.areas||[]){
       const b=extent(area.poly),cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2;
@@ -819,7 +841,7 @@ export function buildWorld(scene) {
   detailGroups.clear();
   const lampsByFloor=[3,4,5].map(floor=>lamps.filter(lamp=>lamp.floor===floor));
   const emergencyByFloor=[3,4,5].map(floor=>emergencyLights.filter(lamp=>lamp.floor===floor));
-  const indirectLight=createIndirectLight(m,floors,lamps,emergencyLights,inside,H);
+  const indirectLight=createIndirectLight(m,floors,lamps,emergencyLights,inside,H,panes);
   const hemi=new THREE.HemisphereLight(0xc0cddb,0x584b42,.22);scene.add(hemi);
   const lights=Array.from({length:5},()=>{
     const light=new THREE.PointLight(0xd8dec7,0,12,2);scene.add(light);return light;
@@ -907,6 +929,10 @@ export function buildWorld(scene) {
     });
   }
   function setCampaignPhase(phase){
+    if(Boolean(phase?.afterBlackout)!==Boolean(campaignPhase?.afterBlackout)){
+      m.replay.emissiveIntensity=phase?.afterBlackout ? .78 : 0;
+      for(const set of landmarks)set.blackout(Boolean(phase?.afterBlackout));
+    }
     const mask=phase?.gridMask & 511;
     if(mask!==gridMask){
       for(const [i,lamp] of gridLights.entries())showTube(lamp,(mask>>i)&1);
@@ -921,7 +947,7 @@ export function buildWorld(scene) {
         door.target.label=door.doorLabel();
       }
     }
-    if(campaignPhase?.reserve!==phase?.reserve)lightingDue=0;
+    if(campaignPhase?.reserve!==phase?.reserve || campaignPhase?.inspection!==phase?.inspection)lightingDue=0;
     campaignPhase=phase;
     if(!phase?.altered)reroute.node.visible=reroute.collider.active=false;
   }
@@ -934,7 +960,7 @@ export function buildWorld(scene) {
     }
     return from<to?path:path.reverse();
   }
-  function update(dt,player,power,quality,protectPlayers){
+  function update(dt,player,power,quality,protectPlayers,impact=0){
     time+=dt; disturbance=Math.max(0,disturbance-dt);
     const p=player?.position||player||{x:0,y:0,z:0};
     const y=p.y||0, floor=floorAt(y);
@@ -996,7 +1022,8 @@ export function buildWorld(scene) {
       }
     }
     const room=roomAt(p), inOffice=Boolean(room);
-    const locallyPowered=power && (!campaignPhase?.reserve || !room || reserveRooms.has(room));
+    const inspection=campaignPhase?.inspection===true;
+    const locallyPowered=(inspection && room==='403') || power && (!campaignPhase?.reserve || !room || reserveRooms.has(room));
     // The integrated preset omits the environment probe, so retain a little more diffuse fill.
     const fill=integrated ? (locallyPowered ? inOffice?.47:.23 : .088) : (locallyPowered ? inOffice?.39:.18 : .078);
     hemi.intensity=THREE.MathUtils.damp(hemi.intensity,fill,6,dt);
@@ -1021,13 +1048,17 @@ export function buildWorld(scene) {
         const badContact=lamp.unstable && localTime%5.8<.45
           && Math.sin(localTime*39)+Math.sin(localTime*73)>.08;
         const surge=disturbance>0 && Math.sin(localTime*27)*Math.cos(localTime*6)>.23;
-        const output=power && (!campaignPhase?.reserve || lamp.hall || reserveRooms.has(lamp.room)) && lamp.enabled && !lamp.failed
+        const rewind=lamp.floor===5 && lamp.hall && lamp.z>=16 && lamp.z<=18.5 &&
+          lamp.x<(campaignPhase?.rewindX ?? -Infinity)+1;
+        const output=inspection && lamp.room==='403' ? 1 :
+          power && !rewind && (!campaignPhase?.reserve || lamp.hall || reserveRooms.has(lamp.room)) && lamp.enabled && !lamp.failed
           ? badContact || surge ? .09 : lamp.unstable ? .81 : 1
           : 0;
-        showTube(lamp,output);
-        if(output>0)addLight(lamp,(lamp.hall?13:24)*output,lamp.hall?7.3:9);
+        const brightness=output*(1-.89*impact);
+        showTube(lamp,brightness);
+        if(brightness>0)addLight(lamp,(lamp.hall?13:24)*brightness,lamp.hall?7.3:9);
       }
-      for(const source of emergencyByFloor[i])addLight(source,power?1.2:5.5,6.8);
+      for(const source of emergencyByFloor[i])addLight(source,(power?1.2:5.5)*(1-.68*impact),6.8);
     }
     indirectLight(activeFloors,power);
     m.beacon.emissiveIntensity=power?.63:3.1;
@@ -1119,9 +1150,13 @@ export function buildWorld(scene) {
       }
       return null;
     }
-    const candidates=doors.filter(d=>floorGroups[d.floor-3].visible && (kind==='door' || d.open) &&
-      (!origin || Math.hypot(d.x-origin.x,d.z-origin.z)<18));
-    if(candidates.length)candidates[Math.floor(Math.random()*candidates.length)].target.activate();
+    const candidates=doors.filter(d=>!d.target.campaignOnly && (kind==='door' || d.open) &&
+      (origin ? d.floor===floorAt(origin.y) && Math.hypot(d.x-origin.x,d.z-origin.z)<18
+              : floorGroups[d.floor-3].visible));
+    if(!candidates.length)return null;
+    const {target}=candidates[Math.floor(Math.random()*candidates.length)];
+    target.activate();
+    return target;
   }
   function campaignEvent(event,t){
     if(event==='cutLine' || event==='openMirror')anomaly('shift',t);
@@ -1133,5 +1168,5 @@ export function buildWorld(scene) {
   }
   reset();
   return {spawn:{...floors[3].spawn,y:0},targets,menuView,move,canStand,update,floorAt,stairRoute,liftTo,anomaly,campaignEvent,
-    reset,serialize,networkState,sync,visibleTarget,roomAt,inRefuge,observerDoor,setCampaignPhase};
+    reset,serialize,networkState,sync,visibleTarget,roomAt,inRefuge,observerDoor,setCampaignPhase,panes};
 }

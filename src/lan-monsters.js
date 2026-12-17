@@ -7,7 +7,7 @@ export function monsterState(monster,moving){
   return {x,y,z,yaw:rotation.y,floor:userData.floor,moving,lunging:userData.lunging===true};
 }
 
-export function showMonster(monster,state,dt,time){
+export function showMonster(monster,state,dt,time,stoop=0){
   const {body}=monster;
   if(!state || ![state.x,state.y,state.z,state.yaw].every(Number.isFinite)){
     body.visible=false;
@@ -21,5 +21,5 @@ export function showMonster(monster,state,dt,time){
   const yaw=state.yaw-body.rotation.y;
   body.rotation.y+=MathUtils.euclideanModulo(yaw+Math.PI,2*Math.PI)*blend-Math.PI*blend;
   body.visible=true;
-  monster.animate(time,state.moving===true,state.hunting===true,state.lunging===true);
+  monster.animate(time,state.moving===true,state.hunting===true,state.lunging===true,stoop);
 }

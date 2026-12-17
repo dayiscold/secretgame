@@ -119,7 +119,7 @@ function floor(number) {
   }[number];
   rooms.find(room=>room.id===secondary.room).extraDoors=[{door:secondary.door,side:secondary.side}];
   return {rooms,halls,areas,stairs:[{...west},{...east}],lift:{x:49.5,z:23.75,side:'W'},
-    spawn:{x:47.9,z:17.2},exit:{x:23.1,z:31.96,side:'N'},exteriorProbes:[[1,43],[67.5,-4.1]]};
+    spawn:{x:49.4,z:17.45},exit:{x:23.1,z:31.96,side:'N'},exteriorProbes:[[1,43],[67.5,-4.1]]};
 }
 
 export const floors = Object.fromEntries([3,4,5].map(number=>[number,floor(number)]));

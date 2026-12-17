@@ -4,12 +4,16 @@ import { createGameplay, PLAYER_SPRINT_SPEED } from './gameplay.js';
 import { lightProbe, createOfficeRenderer } from './reflections.js';
 import { createHaze, flashlightPattern } from './atmosphere.js';
 import { drawFloorMap } from './floor-map.js';
+import { buildingRoute } from './hall-route.js';
+import { floorAccents } from './landmarks.js';
 import { createWeather } from './weather.js';
 import { createHeldFlashlight } from './flashlight.js';
+import { createFilmTrack } from './film-track.js';
 import { connectLan } from './lan-client.js';
 import { createLanSession } from './lan-session.js';
 import { createLanAvatars } from './lan-avatars.js';
 import { createScareVisual } from './scare-visual.js';
+import { createFloorMonsters } from './monsters.js';
 import { graphicsPresets, graphicsQuality, usesDirectRendering, renderPixelRatio } from './graphics.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +22,7 @@ const saveKey = 'after-shift.save.v1';
 const settings = read('after-shift.options');
 let quality=graphicsQuality(settings?.quality);
 let tapeLook=settings?.tapeLook!==false;
+let showRoute=settings?.showRoute===true;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({canvas, powerPreference:quality==='integrated'?'default':'high-performance'}); }
 catch { $('new').textContent = 'Для игры требуется WebGL 2'; throw new Error('WebGL 2 unavailable'); }
@@ -41,6 +46,7 @@ torch.shadow.bias = -.00025;
 torch.shadow.normalBias = .018;
 camera.add(torch,torch.target);
 const world = buildWorld(scene);
+const filmTrack=createFilmTrack(scene);
 const avatars = createLanAvatars(scene,world);
 const scareVisual=createScareVisual(renderer);
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -55,7 +61,7 @@ let pitch = 0, mode = 'menu', game, previous = 0, age = 0, toastUntil = 0;
 let target = null, checkpoint = null, eyeHeight = 1.6, drag = false;
 let modalSerial=0, cancelModal=null, lastYaw=0, lastPitch=0, stride=0, headBob=0;
 let sensitivity = 1, needsRender = true;
-const levels={music:.65,ambience:.9,effects:.9};
+const levels={music:.65,ambience:.9,effects:.9,scares:.8};
 let lan=null, controls={}, lastLanTick=0;
 let scare=null, queuedScare=null;
 let pursuitVignette=0;
@@ -134,6 +140,14 @@ function menu(){
   if(document.pointerLockElement) document.exitPointerLock();
   $('menu').hidden=false; $('hud').hidden=true; $('continue').hidden=!(checkpoint || read(saveKey));
 }
+function newShift(){
+  if(!(checkpoint || read(saveKey)))return start();
+  modal('Начать заново?','restart');
+  paragraph('Новая смена заменит контрольную точку одиночной игры.');
+  cancelModal=menu;
+  button('Отмена',menu);
+  button('Начать заново',()=>start(),true);
+}
 function resolveModal(callback,value){
   const serial=modalSerial;
   game?.resumeAudio();
@@ -172,12 +186,34 @@ const securityFeeds={
   lift:{from:[47.55,6.43,27.2],at:[49.45,4.48,23.75]},
 };
 const securityCamera=new THREE.PerspectiveCamera(73,1,.05,47);
-function showSecurityFeed(feed){
+let recordedFigure;
+// The same figure is caught by two cameras. Cut between fixed positions
+// instead of letting it walk through the desks when the tape skips.
+let monitorTime=0;
+function monitorLoop(dt){
+  monitorTime=(monitorTime+dt)%41;
+  const cut=monitorTime>28 && monitorTime<29.45?2:
+    monitorTime>16 && monitorTime<18?1:monitorTime>7 && monitorTime<9.5?0:-1;
+  if(cut<0 || reducedMotion.matches || mode!=='menu'){
+    recordedFigure?.body.removeFromParent();
+    return false;
+  }
+  recordedFigure??=createFloorMonsters(4);
+  const {body}=recordedFigure;
+  if(!body.parent)scene.add(body);
+  const [x,z]=[[1.10,12.05],[3.95,11.13],[6.81,10.21]][cut];
+  body.visible=true;
+  body.position.set(x,7.2,z);
+  body.rotation.y=Math.atan2(camera.position.x-x,camera.position.z-z);
+  recordedFigure.animate(monitorTime,false);
+  return true;
+}
+function showSecurityFeed(feed,slots){
   if(!Object.hasOwn(securityFeeds,feed))return;
   const {from,at}=securityFeeds[feed];
   const frame=document.createElement('canvas');
   frame.className='security-frame';
-  frame.width=528;frame.height=240;
+  frame.width=640;frame.height=300;
   frame.setAttribute('role','img');
   frame.setAttribute('aria-label','Кадр выбранной камеры наблюдения на четвёртом этаже');
   securityCamera.aspect=canvas.width/canvas.height;
@@ -186,22 +222,65 @@ function showSecurityFeed(feed){
   securityCamera.lookAt(...at);
   const lit=torch.visible;
   const occupants=lan?.host?[player,...lan.peers]:[player];
+  const ctx=frame.getContext('2d');
+  const exposure=renderer.toneMappingExposure;
+  const present=scene.children.filter(o=>o.visible && ['floor-monster','lan-players','film-track'].includes(o.name));
+  // Replay at fixed positions, independent of the current monster and team.
+  if(feed==='west')recordedFigure??=createFloorMonsters(4);
+  const recording=feed==='west'?recordedFigure:null;
+  const frames=[];
   try{
     torch.visible=false;
+    for(const node of present)node.visible=false;
+    if(recording)scene.add(recording.body);
     world.update(0,{x:from[0],y:3.6,z:from[2]},game.officeLit,quality,occupants);
-    renderer.render(scene,securityCamera);
     const height=Math.min(canvas.height,canvas.width*frame.height/frame.width);
-    frame.getContext('2d').drawImage(canvas,0,(canvas.height-height)/2,canvas.width,height,0,0,frame.width,frame.height);
+    for(let i=0;i<3;i++){
+      renderer.toneMappingExposure=feed==='east'?[.75,2.1,2.1][i]:feed==='lift'?[2,1.1,.92][i]:2.2;
+      if(recording){
+        const z=[25.2,28.35,30][i];
+        recording.body.position.set(21.54,3.6+(31.1-z)*1.8/7,z);
+        recording.body.rotation.y=i===0?Math.PI:0;
+        recording.body.visible=true;
+        recording.animate(i*.42,true,i===2);
+      }
+      renderer.render(scene,securityCamera);
+      const snap=document.createElement('canvas');
+      snap.width=frame.width;snap.height=frame.height;
+      snap.getContext('2d').drawImage(canvas,0,(canvas.height-height)/2,canvas.width,height,0,0,frame.width,frame.height);
+      frames.push(snap);
+    }
   }finally{
+    renderer.toneMappingExposure=exposure;
+    recording?.body.removeFromParent();
+    for(const node of present)node.visible=true;
     world.update(0,player,game.officeLit,quality,occupants);
     torch.visible=lit;needsRender=true;
   }
   $('panel').append(frame);
+  const timeline=document.createElement('div');
+  timeline.className='security-time';
+  $('panel').append(timeline);
+  const caption=document.createElement('p');
+  caption.setAttribute('aria-live','polite');
+  $('panel').append(caption);
+  const pick=i=>{
+    ctx.drawImage(frames[i],0,0);
+    caption.textContent=slots?.[i]?.item??'';
+    ctx.fillStyle='#06141338';
+    for(let y=0;y<frame.height;y+=4)ctx.fillRect(0,y,frame.width,1);
+    ctx.fillStyle='#091414cb';ctx.fillRect(14,14,252,31);
+    ctx.font='bold 20px monospace';ctx.fillStyle='#d2e6d3';
+    ctx.fillText('КАМ. 0'+(Object.keys(securityFeeds).indexOf(feed)+1)+'   03:17:1'+(i+1),26,36);
+    [...timeline.children].forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)));
+  };
+  for(let i=0;i<3;i++)timeline.append(button('03:17:1'+(i+1),()=>pick(i)));
+  pick(0);
 }
 function chooseStory({title,lines,options,snapshots,cameraFeed,gridMask},callback){
   modal(title,'story');
-  showSecurityFeed(cameraFeed);
-  for(const snapshot of snapshots??[])showSnapshot(snapshot);
+  showSecurityFeed(cameraFeed,snapshots?.[0]?.slots);
+  if(!cameraFeed)for(const snapshot of snapshots??[])showSnapshot(snapshot);
   for(const text of lines)paragraph(text);
   if(Number.isInteger(gridMask)){
     const grid=document.createElement('div');
@@ -230,8 +309,8 @@ function codeStory(prompt,callback){
 function endStory(title,text){
   modal(title,'end');paragraph(text);button('В главное меню',menu,true);
 }
-function presentScare(floor,kind,after){
-  if(kind==='glimpse' && (mode!=='play' || scare))return;
+function presentScare(floor,kind,after,scenarioId){
+  if(kind!=='caught' && (mode!=='play' || scare))return;
   if(kind==='caught'){
     queuedScare=null;
     closeDialog();
@@ -240,8 +319,11 @@ function presentScare(floor,kind,after){
     if(document.pointerLockElement)document.exitPointerLock();
   }
   scare={floor:floor??world.floorAt(player.y),kind,started:performance.now(),
-    duration:kind==='caught'?1450:450,after};
+    duration:kind==='caught'?1450:kind==='ambush'?950:450,after,scenarioId};
   game.scareAudio(kind,scare.floor);
+}
+function ambush(floor,kind,id){
+  if(!queuedScare)presentScare(floor,kind,null,id);
 }
 function queueScare(floor){
   queuedScare={floor:floor??world.floorAt(player.y),delay:.65};
@@ -306,7 +388,7 @@ function lanMenu(disconnectedMessage){
       store('after-shift.lan.name',name.value.trim());
       lan=createLanSession(connection,world,{
         notify,read:readStory,choose:chooseStory,code:codeStory,caught:respawnLan,end:endStory,status:lanStatus,
-        glimpse:floor=>presentScare(floor,'glimpse'),shock:queueScare,
+        glimpse:floor=>presentScare(floor,'glimpse'),shock:queueScare,ambush,
         networkTick(){
           if(!document.hidden)return;
           const now=performance.now(),dt=Math.min(.3,(now-lastLanTick)/1000);
@@ -340,7 +422,10 @@ function roomInfo(created=false){
   button('Покинуть комнату',menu);
 }
 function start(saved){
-  scare=null;queuedScare=null;
+  scare=null;queuedScare=null;target=null;
+  recordedFigure?.body.removeFromParent();
+  monitorTime=0;
+  $('toast').textContent='';
   pursuitVignette=0;vignette.style.removeProperty('--pursuit');
   game?.dispose(); game=null;
   const samePlan = saved?.layoutVersion === 2;
@@ -351,6 +436,10 @@ function start(saved){
   const arrival = resumePosition ? saved.player
     : oldFloor > 3 ? world.liftTo(player,oldFloor) : world.spawn;
   Object.assign(player,{yaw:Math.PI/2},arrival || world.spawn);
+  if(!saved){
+    const door=world.targets.find(t=>t.type==='door' && t.room==='302');
+    player.yaw=Math.atan2(player.x-door.x,player.z-door.z);
+  }
   if(lan && !lan.host){
     const offset=Math.min(.9,.38*(lan.size-1));
     Object.assign(player,world.move(player.x,player.z,player.y,0,offset));
@@ -362,7 +451,7 @@ function start(saved){
     notify,checkpoint:snapshot,read:readStory,choose:chooseStory,
     code:codeStory,
     caught:(_,floor,reason)=>showCaught(floor,reason),
-    glimpse:floor=>presentScare(floor,'glimpse'),shock:queueScare,
+    glimpse:floor=>presentScare(floor,'glimpse'),shock:queueScare,ambush,
     end:endStory,
   },{replica:lan&&!lan.host,cooperative:lan?.host});
   if(game.setLevels)game.setLevels(levels);
@@ -404,25 +493,53 @@ function pause(){
   button('Настройки',()=>options(true));button('В меню',menu);
 }
 function showMap(floor=world.floorAt(player.y)){
-  modal('План этажа','map');
+  modal('План корпуса','map');
   const current=world.floorAt(player.y);
+  const taskFloor=game.objectiveRoom==='exit'?3:Number(game.objectiveRoom?.[0]);
   const tabs=document.createElement('div');tabs.className='map-tabs';
   $('panel').append(tabs);
   for(const n of [3,4,5]){
     const b=button('Этаж '+n,()=>showMap(n));
+    b.style.setProperty('--floor-color',floorAccents[n]);
+    if(n===taskFloor)b.classList.add('map-destination');
     b.setAttribute('aria-pressed',String(n===floor));tabs.append(b);
   }
   const missions=game.sideObjectives.filter(mission=>mission.floor===floor);
   const viewport=document.createElement('div');viewport.className='map-viewport';
-  viewport.append(drawFloorMap(floor,player,current,game.objectiveRoom,world.targets,missions,game.environment));
+  const completed=new Set(game.mainObjectives.filter(entry=>entry.completed).map(entry=>entry.room));
+  const guidance=document.createElement('p');
+  guidance.className='map-guidance';
+  const draw=()=>{
+    const route=showRoute && buildingRoute(current,player,world.roomAt(player),game.objectiveRoom,game.environment,{
+      power:game.power,canStand:world.canStand,
+    });
+    viewport.replaceChildren(drawFloorMap(floor,player,current,game.objectiveRoom,world.targets,missions,game.environment,{
+      completed,peers:lan?.peers,route,
+    }));
+    const via={west:'Западная лестница',east:'Восточная лестница',lift:'Лифт'}[route?.transfer];
+    guidance.textContent=via ? via+' → этаж '+taskFloor+(game.power?'':' · Лифт обесточен')
+      :current!==taskFloor ? (game.power?'Смените этаж на лестнице или в лифте.':'Лифт обесточен. Воспользуйтесь лестницей.')
+      :showRoute && !route && game.objectiveRoom===world.roomAt(player) ? 'Вы на месте. Осмотрите помещение.' : '';
+    guidance.hidden=!guidance.textContent;
+  };
+  draw();
+  const path=button('Маршрут',()=>{
+    showRoute=!showRoute;
+    store('after-shift.options',{...read('after-shift.options'),showRoute});
+    path.setAttribute('aria-pressed',String(showRoute));
+    draw();
+  });
+  path.setAttribute('aria-pressed',String(showRoute));
+  tabs.append(path);
   const zoom=button('Увеличить',()=>{
     const expanded=viewport.classList.toggle('zoomed');
     zoom.textContent=expanded?'Весь этаж':'Увеличить';zoom.setAttribute('aria-pressed',String(expanded));
   });
   tabs.append(zoom);
   $('panel').append(viewport);
-  paragraph('ЛК — лестница, Л — лифт, З — зарядка, Т — телефон. Вы на '+current+'-м этаже'+(current===floor?' у красной стрелки.':'.'));
-  paragraph(game.objective);
+  paragraph('▲ Вы на '+current+'-м этаже'+(lan?'  ·  Синие точки — напарники':'')+'   /   ЛК — лестница, Л — лифт, З — зарядка, Т — телефон');
+  paragraph('◆ Этаж '+taskFloor+'   /   '+game.objective);
+  $('panel').append(guidance);
   for(const mission of missions){
     paragraph((mission.completed?'Выполнено':'Побочное задание')+' · '+mission.label+' · '+mission.room);
   }
@@ -435,14 +552,14 @@ function options(inGame){
   select.value=quality; label.append(select);parent.append(label);
   const sens=document.createElement('label');sens.textContent='Чувствительность мыши';const slider=document.createElement('input');
   slider.type='range';slider.min='.4';slider.max='2';slider.step='.1';slider.value=sensitivity;sens.append(slider);parent.append(sens);
-  const saveOptions=()=>store('after-shift.options',{quality,sensitivity,levels,tapeLook});
+  const saveOptions=()=>store('after-shift.options',{quality,sensitivity,levels,tapeLook,showRoute});
   const tapeLabel=document.createElement('label');
   tapeLabel.className='check-option';
   const tape=document.createElement('input');
   tape.type='checkbox';tape.checked=tapeLook;
   tapeLabel.append(tape,'Эффект видеокассеты');parent.append(tapeLabel);
   tape.onchange=()=>{tapeLook=tape.checked;saveOptions();needsRender=true;};
-  for(const [name,text] of [['music','Громкость музыки'],['ambience','Громкость окружения'],['effects','Громкость эффектов']]){
+  for(const [name,text] of [['music','Громкость музыки'],['ambience','Громкость окружения'],['effects','Громкость эффектов'],['scares','Громкость скримеров']]){
     const label=document.createElement('label');label.textContent=text;
     const volume=document.createElement('input');
     volume.type='range';volume.min='0';volume.max='1';volume.step='.05';volume.value=levels[name];
@@ -502,7 +619,7 @@ $('dialog').addEventListener('cancel',e=>{
   else if(['inventory','pause','lift','map'].includes(mode))run();
   else if(mode==='settings')game?pause():menu();
 });
-$('new').disabled=false;$('new').textContent='Начать смену';$('new').onclick=()=>start();$('continue').onclick=()=>start(checkpoint || read(saveKey));$('settings').onclick=()=>options(false);menu();
+$('new').disabled=false;$('new').textContent='Начать смену';$('new').onclick=newShift;$('continue').onclick=()=>start(checkpoint || read(saveKey));$('settings').onclick=()=>options(false);menu();
 $('lan').disabled=false;$('lan').onclick=()=>lanMenu();
 document.addEventListener('keydown',e=>{
   if(mode==='map' && e.code==='KeyM'){e.preventDefault();if(!e.repeat)run();return;}
@@ -514,9 +631,13 @@ document.addEventListener('keydown',e=>{
   if(e.code==='KeyM')showMap();
   if(e.code==='KeyF')game.toggleLight();
   if(e.code==='KeyE'){
+    const wasHidden=game.hidden;
     if(!game.hidden && target?.type==='lift')chooseFloor(target.floor);
     else if(lan)lan.interact(game.hidden?null:target);
     else game.interact(game.hidden?null:target);
+    if(!wasHidden && game.hidden && game.objectiveType==='inspection' && world.roomAt(player)==='403'){
+      player.yaw=Math.PI;pitch=.06;
+    }
   }
 });
 document.addEventListener('keyup',e=>keys.delete(e.code));
@@ -591,7 +712,7 @@ function frame(stamp){
     if(n && !game.hidden){const step=dt*(crouch?1.05:running?PLAYER_SPRINT_SPEED:2.55)/n, c=Math.cos(player.yaw),s=Math.sin(player.yaw);
       Object.assign(player,world.move(player.x,player.z,player.y,(x*c+z*s)*step,(-x*s+z*c)*step));}
     const moving=Math.hypot(player.x-ox,player.z-oz)>.0005;
-    controls={moving,running:running&&moving,crouch};
+    controls={moving,running:running&&moving,crouch,pitch};
     const peers=lan?.host?lan.peers:[];
     game.update(dt,player,lan?.host?{...controls,id:lan.id,protected:lan.protected,peers}:controls);
     if(mode==='scare'){
@@ -608,19 +729,29 @@ function frame(stamp){
     camera.position.set(player.x+Math.cos(player.yaw)*Math.sin(stride)*headBob*.4,
       player.y+eyeHeight+Math.cos(stride*2)*headBob,player.z-Math.sin(player.yaw)*Math.sin(stride)*headBob*.4);
     if(game.hideView)camera.position.copy(game.hideView);
-    camera.rotation.set(pitch,player.yaw,Math.sin(stride)*headBob*.18+Math.sin(age*8)*panic*.014,'YXZ');
+    const shake=scare?.kind==='ambush' && !reducedMotion.matches?
+      Math.exp(-Math.abs(stamp-scare.started-160)/69):0;
+    camera.rotation.set(pitch+shake*.038*Math.sin(stamp*.085),player.yaw,
+      Math.sin(stride)*headBob*.18+Math.sin(age*8)*panic*.014+shake*.054*Math.cos(stamp*.068),'YXZ');
     poseFlashlight(dt,{moving,running,crouch,hidden:game.hidden,lit:game.flashlight,turn:player.yaw-lastYaw,look:pitch-lastPitch});
     lastYaw=player.yaw;lastPitch=pitch;camera.updateMatrixWorld();
-    target=aimAt();$('prompt').textContent=game.hidden?'E　 Выйти из укрытия':target?'E　 '+target.label:'';
+    const inspecting=game.hidden && game.objectiveType==='inspection' && world.roomAt(player)==='403';
+    target=aimAt();$('prompt').textContent=inspecting?'':game.hidden?'E　 Выйти из укрытия':target?'E　 '+target.label:'';
+    $('hud').classList.toggle('inspection',inspecting);
     $('objective').textContent=game.objective;$('battery').textContent='Фонарь　'+Math.round(game.battery)+'%　'+(game.flashlight?'ВКЛ':'ВЫКЛ');
     $('chapter').textContent=game.chapter?game.chapter+' / '+game.chapterCount+' · '+game.chapterTitle:'Задача';
     const scanning=game.environment?.scanning;
     $('objective').classList.toggle('scan-stop',scanning===true);
     $('objective').classList.toggle('scan-walk',scanning===false);
-    $('level').textContent=String(world.floorAt(player.y)).padStart(2,'0');
+    const floor=world.floorAt(player.y);
+    if($('level').dataset.floor!==String(floor)){
+      $('level').dataset.floor=floor;
+      $('level').textContent='0'+floor;
+      $('hud').style.setProperty('--floor-color',floorAccents[floor]);
+    }
     if(stamp>toastUntil)$('toast').textContent='';
     torch.visible=game.flashlight && !game.hidden;
-    world.update(dt,player,game.officeLit,quality,lan?(lan.host?[player,...peers]:[]):undefined);
+    world.update(dt,player,game.officeLit,quality,lan?(lan.host?[player,...peers]:[]):undefined,shake<.01?0:shake);
     if(mode==='play' && queuedScare && !scare && !game.hidden){
       queuedScare.delay-=dt;
       if(queuedScare.delay<=0){
@@ -634,16 +765,18 @@ function frame(stamp){
     camera.position.copy(from);
     camera.lookAt(at.x,at.y,at.z+Math.sin(age*.12)*.08);torch.visible=false;
     poseFlashlight(dt,{hidden:true,lit:false,turn:0,look:0});
-    renderer.toneMappingExposure=1.08;
+    const interrupted=monitorLoop(dt);
+    renderer.toneMappingExposure=interrupted?.66:1.08;
     world.update(dt,{x:from.x,y:from.y-1.6,z:from.z},true,quality);
-    $('clock').textContent=new Date((21*3600+48*60+age)*1000).toISOString().slice(11,19);
+    $('clock').textContent=interrupted?'03:17:12':new Date((21*3600+48*60+age)*1000).toISOString().slice(11,19);
   }
   updateHaze(quality);
+  filmTrack(game?.environment,world.floorAt(player.y));
   weather.update(dt,camera,quality);
   renderOffice(quality,tapeLook,reducedMotion.matches?0:age);
-  if(scare?.kind==='glimpse'){
+  if(scare && scare.kind!=='caught'){
     const progress=Math.max(0,stamp-scare.started)/scare.duration;
-    if(progress<1)scareVisual.render(scare.floor,'glimpse',progress,reducedMotion.matches);
+    if(progress<1)scareVisual.render(scare.floor,scare.kind,progress,reducedMotion.matches,scare.scenarioId);
     else scare=null;
   }
 }

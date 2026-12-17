@@ -4,7 +4,8 @@ Source: https://opengameart.org/content/screaming
 License: Creative Commons Attribution 3.0 Unported
 https://creativecommons.org/licenses/by/3.0/
 
-The game changes playback level and applies positional filtering and reverb.
+The game selects excerpts, changes playback speed and level and applies
+positional filtering and reverb.
 
 Female high-pitched scream SFX by WuxiaScrub
 Source: https://opengameart.org/content/female-high-pitched-scream-sfx
@@ -14,3 +15,27 @@ https://creativecommons.org/publicdomain/zero/1.0/
 File: monster-female-screams.ogg, distributed unchanged.
 The game selects takes, changes pitch, blends a second vocal layer, and applies
 positional filtering and reverb during playback.
+
+Woman sobbing by Supercolio. Recording credit: Tuukka Heinonen.
+Source: https://freesound.org/people/Supercolio/sounds/355742/
+License: Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+Files: sob-1.wav, sob-2.wav, sob-3.wav. Excerpts of the public MP3 preview
+converted to 24 kHz mono PCM, high-pass filtered, faded and normalized.
+Playback speed and spatial filtering vary in the game.
+
+16 Monster Growls by StarNinjas
+https://opengameart.org/users/starninjas
+https://opengameart.org/content/16-monster-growls
+Files: growl-4.ogg, growl-6.ogg, growl-8.ogg, growl-11.ogg.
+
+Scrapes by AntumDeluge
+https://opengameart.org/content/scrapes
+Files: scrape-1.ogg, scrape-5.ogg, scrape-7.ogg.
+
+Breathing Tired by mikeask
+https://opengameart.org/content/breathing-tired
+File: exhaustion.wav.
+
+These last three collections are dedicated to the public domain under CC0.
+https://creativecommons.org/publicdomain/zero/1.0/

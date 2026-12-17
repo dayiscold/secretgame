@@ -88,6 +88,36 @@ function drawTerminal(ctx){
   for(let y=0;y<360;y+=3)ctx.fillRect(0,y,640,1);
 }
 
+function drawRecording(ctx){
+  // A synthetic camera frame. The only time code is the one from the story.
+  ctx.fillStyle='#132323';ctx.fillRect(0,0,640,360);
+  const shape=(ink,...points)=>{
+    ctx.fillStyle=ink;ctx.beginPath();
+    points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    ctx.closePath();ctx.fill();
+  };
+  shape('#324b47',[0,0],[640,0],[380,145],[310,145]);
+  shape('#7a9384',[0,0],[310,145],[310,236],[0,360]);
+  shape('#576863',[640,0],[380,145],[380,236],[640,360]);
+  shape('#344341',[0,360],[310,236],[380,236],[640,360]);
+  for(const s of [.89,.48,.25,.13]){
+    shape('#283636',[350-360*s,156-118*s],[350-260*s,156-85*s],
+      [350-260*s,222+112*s],[350-360*s,222+155*s]);
+    shape('#192c2a',[350+310*s,156-118*s],[350+205*s,156-78*s],
+      [350+205*s,222+98*s],[350+310*s,222+147*s]);
+    ctx.fillStyle='#e3ffe2';
+    ctx.fillRect(345-68*s,145-s*156,136*s,22*s);
+  }
+  ctx.fillStyle='#091111';ctx.beginPath();ctx.arc(362,165,10,0,Math.PI*2);ctx.fill();
+  shape('#091111',[349,178],[365,172],[375,180],[381,226],[375,229],[370,205],
+    [375,253],[368,253],[360,222],[354,253],[346,253],[350,200],[342,220],[338,214]);
+  ctx.font='bold 20px monospace';ctx.fillStyle='#df4541';ctx.fillText('● REC',23,35);
+  ctx.fillStyle='#e1ecd9';ctx.fillText('03:17:12',512,336);
+  for(let i=0;i<360;i+=3){
+    ctx.fillStyle=i%13===0?'#99a9ac33':'#00000045';ctx.fillRect(0,i,640,1);
+  }
+}
+
 export function workstationMaterials(){
   // Both desk orientations share the same GPU image. The key field replaces
   // dozens of individual keycaps and retains the narrow gaps at close range.
@@ -96,12 +126,21 @@ export function workstationMaterials(){
   reversed.center.set(.5,.5);
   reversed.rotation=Math.PI;
   const keyboard=map=>new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.0013,roughness:.65});
-  const screen=workstationMap(640,360,drawTerminal);
+  const screen=draw=>{
+    const map=workstationMap(640,360,draw);
+    return new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.8,roughness:.24});
+  };
   return {
     keyboard:keyboard(keys),
     keyboardReverse:keyboard(reversed),
-    terminal:new THREE.MeshStandardMaterial({
-      map:screen,emissiveMap:screen,emissive:0xffffff,emissiveIntensity:.8,roughness:.24,
+    terminal:screen(drawTerminal),
+    cctv:screen(drawRecording),
+    replay:screen(ctx=>{
+      ctx.fillStyle='#131b19';ctx.fillRect(0,0,640,360);
+      ctx.textAlign='center';ctx.fillStyle='#b8d7bb';
+      ctx.font='bold 112px monospace';ctx.fillText('03:17:12',320,186);
+      ctx.fillStyle='#7fa196';ctx.font='25px monospace';ctx.fillText('ПОВТОР НОЧНОГО ОБХОДА',320,252);
+      ctx.fillStyle='#00000039';for(let i=0;i<360;i+=3)ctx.fillRect(0,i,640,1);
     }),
   };
 }
@@ -137,7 +176,16 @@ export function workstationDetails(box,rod,x,z,face,index,top,{reserveLeft=false
   place(0,.995,.139,.043,.005,.004,'plastic');
   place(.262,.995,.139,.008,.005,.004,'green');
   for(let i=0;i<5;i++)place(-.68,.848+i*.021,-.074,.136,.009,.009,'frame');
-  if(kit==='files'){
+  if(kit==='print'){
+    place(.74,.924,.147,.56,.30,.441,'white');
+    place(.74,1.08,.15,.57,.047,.45,'plastic');
+    place(.74,1.106,.198,.39,.01,.275,'white');
+    place(.74,.87,-.08,.46,.085,.025,'frame');
+    place(.74,.819,-.209,.402,.021,.27,'plastic');
+    place(.74,.842,-.224,.29,.027,.293,'white');
+    place(.74,.867,-.254,.255,.006,.326,'white');
+    place(.952,.987,-.087,.026,.015,.011,'green');
+  }else if(kit==='files'){
     paperStack(box,x+.72,.774,z+.214*face,.27,.25,'binderWine',.059);
     paperStack(box,x+.71,.855,z+.206*face,.21,.23,'binderBlue',.022);
   }else if(kit==='dispatch'){
@@ -214,6 +262,55 @@ export function lowCabinet(box,bounds,x,z,face,width,material='white',topItems='
       box(u,1.01-i*.008,z-.021*face,.050,.09,.007,'white');
     }
   }
+}
+
+// 312, IMG_6306. Two full-height pairs of doors with separate upper cupboards.
+export function fileLockers(box,bounds,x,z,face) {
+  const width=1.87;
+  bounds(x,z,width,.45);
+  box(x,.043,z,width-.08,.086,.35,'frame');
+  box(x,1.30,z+.016*face,width,2.44,.402,'white');
+  box(x,1.30,z-.189*face,width-.014,2.41,.012,'trim');
+  for(const i of [-1.5,-.5,.5,1.5]){
+    const center=x+i*width/4;
+    for(const [y,height,handleY] of [[1.03,1.86,1.08],[2.237,.531,2.09]]){
+      box(center,y,z-.21*face,.456,height,.03,'white');
+      const handleX=center+(Math.abs(i)===1.5?-1:1)*Math.sign(i)*.177;
+      box(handleX,handleY,z-.252*face,.014,.14,.018,'metal');
+      for(const dy of [-.062,.062])box(handleX,handleY+dy,z-.235*face,.014,.014,.026,'metal');
+    }
+  }
+  for(let i=0;i<6;i++){
+    const u=x-.79+i*.091;
+    box(u,2.685,z,.085,.33,.31,i<3?'binderWine':'binderBlue');
+    box(u,2.71,z-.157*face,.054,.107,.008,'white');
+  }
+  paperStack(box,x-.27,2.52,z,.29,.315,'binderGrey',.078);
+}
+
+// 313, IMG_6309. Open cubbies with batches of files and loose paper.
+export function openBookcase(box,bounds,x,z,face) {
+  bounds(x,z,2.20,.45);
+  box(x,.049,z,2.11,.098,.37,'frame');
+  box(x,.68,z+.20*face,2.20,1.14,.03,'white');
+  for(const offset of [-1.083,0,1.083])box(x+offset,.68,z-.012*face,.033,1.14,.394,'white');
+  for(const y of [.11,.49,.87,1.25])box(x,y,z,2.20,.035,.445,'white');
+  const rows=[['binderBlue','binderGreen'],['binderGreen',null],[null,'binderGrey']];
+  rows.forEach((row,i)=>row.forEach((color,j)=>{
+    const u=x+(j-.5)*1.08,y=.128+i*.38;
+    if(!color){
+      paperStack(box,u-.234,y,z,.35,.32,'binderBlue',.094);
+      paperStack(box,u-.222,y+.116,z,.313,.29,'binderGrey',.05);
+      storageCarton(box,u+.231,y,z,face);
+      return;
+    }
+    for(let k=0;k<8-i;k++){
+      const cx=u-.441+k*.097;
+      box(cx,y+.158,z,.089,.316,.322,color);
+      box(cx,y+.209,z-.164*face,.058,.132,.007,'white');
+      box(cx,y+.073,z-.164*face,.022,.022,.007,'frame');
+    }
+  }));
 }
 
 export function deskScreen(box,x,z,width=2.16,height=.45,trim='metal') {

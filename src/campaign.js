@@ -1,4 +1,5 @@
 import { createSideMissions } from './side-missions.js';
+import { createNightRounds } from './night-rounds.js';
 import { createScanner, contactsFrom, lamps, gridRecord, initialContacts } from './signal-trials.js';
 
 const chapters = [
@@ -33,8 +34,11 @@ const route = [
   [4, 'archiveCopy', '508', 'Сверьте журнал проходов с бумажной копией'],
   [4, 'fileRecovery', '506', 'Найдите изъятое из архива дело'],
   [4, 'archive', '505', 'Заберите оригинал кассеты ночного обхода'],
+  [4, 'rewindStart', '504', 'Запустите обратную перемотку на проекторе'],
+  [4, 'rewindEnd', '501', 'Удержите копию взглядом на трёх метках в коридоре'],
   [5, 'silentPhone', '404', 'Ответьте на звонок из пустого кабинета'],
   [5, 'cabinet', '403', 'Заберите пропуск из шкафа дежурного. Код из журнала 500'],
+  [5, 'inspection', '403', 'Переждите обход под столом'],
   [5, 'lineCut', '412', 'Отключите обратный вызов на телефонном кроссе'],
   [5, 'decodeTerminal', '406', 'Расшифруйте сообщение на компьютере диспетчера'],
   [5, 'serverRestart', '415', 'Запустите ИБП и диски сервера'],
@@ -44,7 +48,7 @@ const route = [
   [6, 'gridSeal', '417', 'Зафиксируйте разрыв рычагом'],
   [6, 'mirrorGate', '322', 'Откройте служебную нишу. За задней панелью идёт кабель'],
   [6, 'roomProof', '321', 'Найдите проход, которого нет на плане, рядом с 322'],
-  [6, 'alteredPassage', '323', 'Обойдите изменившийся коридор и найдите номер 323'],
+  [6, 'alteredPassage', '323', 'Обойдите перегородку и сверьте контрольную отметку'],
   [6, 'safeRoom', '318', 'Уйдите от преследователя и изолируйте комнату 318'],
   [7, 'reconcile', '304', 'Отделите живую смену от архива на терминале сверки'],
   [7, 'drain', '313', 'Переведите локальную линию с повтора на выход'],
@@ -196,7 +200,28 @@ const writeups = {
       '«Я снова слышу этот разговор. Только теперь понимаю: голос в начале записи мой. Сам разговор ещё не состоялся».',
       '«Кассета хранит исходный обход. В четыреста третьем есть пропуск для служебного контура. Если телефон в четыреста четвёртом звонит, подними трубку. Мне нужно знать, сколько ещё времени осталось».',
       'После щелчка в записи слышен тот же шум дождя, что за окном сейчас.',
+      'Конец плёнки зажёван. На коробке пометка «Перематывать только на паре 504 — 501».',
     ],
+  },
+  rewindStart: {
+    title: 'Обратная перемотка · 504',
+    lines: [
+      'На ленте вы идёте по коридору спиной вперёд. За вами гаснет свет. Когда вы поворачиваете голову, тот, кто стоит в темноте, делает шаг.',
+      'Выйдите в коридор. Смотрите на силуэт в конце у 504. Пятьтесь к 501 клавишей S. Напротив дверей 503, 502 и 501 светятся полосы.',
+      'На каждой полосе удерживайте силуэт в прицеле одну секунду. Если он догонит, уже пройденные отметки сохранятся.',
+    ],
+  },
+  rewindEnd: {
+    title: 'Последний кадр · 501',
+    lines: [
+      'Плёнка цела. Последний кадр ещё тёплый. Вы видите затылок человека, который смотрит на этот кадр.',
+      'На четвёртом этаже звонит телефон. На плёнке вы уже берёте трубку в 404.',
+    ],
+  },
+  inspection: {
+    title:'Проверка пропуска · 403',
+    lines:['Он пересчитал ноги под столом. На четвёртой остановился. «Одной пары нет».',
+      'На пропуске проступил номер кросса 412. Пора оборвать обратный вызов.'],
   },
   silentPhone: {
     title: 'Звонок из пустого кабинета · 404',
@@ -300,6 +325,7 @@ const approachCues = {
   gridPlan:['knock',6],
   gridControl:['arc',6],
   gridSeal:['creak',5],
+  rewindStart:['static',6],
   noiseCheck:['knock',9],
   floorRoster:['knock',7],
   nightPhone:['ring',9],
@@ -337,9 +363,9 @@ const measurementDuration = 7;
 const batteryWindow = 34;
 const cameraClips = [
   {id:'west',label:'Западная лестница',symbol:'←',frames:[
-    ['03:17:11','Сотрудник выходит, створка закрывается.'],
-    ['03:17:12','Наложение. Створка закрыта, в том же кадре сотрудник уже идёт обратно.'],
-    ['03:17:13','Считыватель повторно принимает тот же пропуск.'],
+    ['03:17:11','Человек поднимается по лестнице. Считыватель регистрирует выход.'],
+    ['03:17:12','Тот же пропуск на входе. Фигура уже идёт обратно.'],
+    ['03:17:13','Расстояние до камеры меньше метра. В журнале больше нет отметок.'],
   ]},
   {id:'east',label:'Восточная лестница',symbol:'→',frames:[
     ['03:17:11','Лестничный пролёт пуст.'],
@@ -361,6 +387,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
   let cueIndex=-1;
   let liveTask=null;
   const scanner=createScanner(saved?.scan);
+  const rounds=createNightRounds(saved?.rounds,{world,audio,ui});
   let contacts=contactsFrom(saved);
   let remoteTask=null;
   const cueTargets=Object.fromEntries(world.targets.filter(target=>target.type in approachCues)
@@ -382,8 +409,11 @@ export function createCampaign(saved, {world,ui,audio,end}) {
     if(!liveTask)return null;
     return {step:liveTask.step,seconds:Math.ceil(liveTask.remaining),blocked:liveTask.blocked===true};
   };
-  const room = () => taskStatus()?.step==='serverRestart'?'407':route[index][2];
+  const room = () => route[index][1]==='rewindEnd'?rounds.room:
+    taskStatus()?.step==='serverRestart'?'407':route[index][2];
   const taskLabel = task => {
+    if(route[index][1]==='rewindEnd')return rounds.instruction;
+    if(route[index][1]==='inspection')return rounds.inspectionLabel;
     if(route[index][1]==='blindEnd')return scanner.label;
     if(task?.step==='lineTest'){
       const instruction=task.blocked ? 'Погасите фонарь и замрите' : 'Стойте у прибора с выключенным фонарём';
@@ -512,7 +542,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
         if(!clip)return;
         audio.play('relay',target,target.floor);
         choose({title:clip.label,cameraFeed:clip.id,lines:[
-          'Выберите запись для журнала расследования.',
+          'Переключайте кадры по времени. Сохраните запись повторного прохода.',
         ],snapshots:[{
           caption:'Запись камеры · '+clip.label,
           slots:clip.frames.map(([mark,item])=>({mark,item,symbol:clip.symbol})),
@@ -582,6 +612,14 @@ export function createCampaign(saved, {world,ui,audio,end}) {
       return true;
     }
     switch(type){
+      case 'rewindEnd':
+        if(!rounds.ready){ui.notify(objective());break;}
+        advance(target,'relay');
+        read(writeups.rewindEnd);
+        break;
+      case 'inspection':
+        ui.notify(objective());
+        break;
       case 'blindEnd':
         if(!scanner.complete){ui.notify('Нужны две остановки. Идите на зелёный, замрите на красный. Фонарь выключите.');break;}
         advance(target,'relay');
@@ -621,6 +659,10 @@ export function createCampaign(saved, {world,ui,audio,end}) {
           submitted=true;
           if(String(value).trim()!=='0317'){ui.notify('Неверный код. Проверьте журнал проходов в 500.');return;}
           advance(target,'door');
+          read({title:'Чужой пропуск · 403',lines:[
+            'Внутри шкафа висит пальто. В кармане звенят ключи, хотя ткань не шевелится.',
+            'На пропуске над вашей фотографией написано «Если услышишь ключи, спрячься под соседним столом. Не выходи, даже если он заглянет под него».',
+          ]});
         });
         break;
       }
@@ -687,6 +729,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
       if(current===undefined)return;
       index=current;
       scanner.sync(state.scan);
+      rounds.restore(state.rounds);
       contacts=contactsFrom(state);
       secret=state.secret===true;
       wiring=state.wiring&3;
@@ -698,11 +741,19 @@ export function createCampaign(saved, {world,ui,audio,end}) {
     },
     update(player,hidden,{dt,players=[{...player,hidden}]}={}) {
       updateTask(dt,players);
+      if(dt>0 && route[index][1]==='rewindEnd')rounds.rewind(dt,players);
+      if(dt>0 && route[index][1]==='inspection' && rounds.inspection(dt,players)){
+        advance({type:'inspection',floor:4,x:40,y:4.7,z:15.35},'door');
+        if(hidden && world.roomAt?.(player)==='403')
+          ui.notify('Обходчик ушёл. Нажмите E, чтобы выбраться из-под стола.');
+      }
       if(route[index][1]==='blindEnd' && !scanner.complete){
         const sensor=cueTargets.blindStart;
         const nearby=players.filter(p=>!p.hidden && !p.protected && world.floorAt(p.y)===5 &&
           p.x>=27 && p.x<=47 && p.z>=24 && p.z<=30.5);
+        const samples=scanner.samples;
         scanner.update(dt,nearby,sound=>audio.play(sound,sensor,5));
+        if(scanner.samples>samples)ui.checkpoint();
       }
       if(hidden || cueIndex===index)return;
       const step=route[index][1];
@@ -715,16 +766,24 @@ export function createCampaign(saved, {world,ui,audio,end}) {
     },
     get room(){return room();},
     get objectiveType(){return route[index][1];},
+    get stagedEncounter(){
+      if(this.objectiveType==='rewindEnd')return {actor:rounds.copy};
+      if(this.objectiveType==='inspection')return {actor:rounds.inspector()};
+      return null;
+    },
     get mainObjectives(){
       const task=taskStatus();
       return route.map(([chapter,type,destination,label],position)=>({
-        chapter,type,room:position===index && task ? room() : destination,
+        chapter,type,room:position===index ? room() : destination,
         label:position===index ? taskLabel(task) : label,
         completed:position<index,current:position===index,
       }));
     },
     get environment(){
       return {
+        afterBlackout:reached('preflight'),
+        ...(route[index][1]==='inspection'?{inspection:true}:{}),
+        ...(route[index][1]==='rewindEnd' && !rounds.ready?{rewindX:rounds.copy.x,mark:rounds.mark}:{}),
         ...(route[index][1]==='gridControl'?{gridMask:lamps(contacts)}:{}),
         ...(route[index][1]==='blindEnd'?{scanning:scanner.scanning}:{}),
         revealed:reached('mirrorGate'),altered:route[index][1]==='alteredPassage',
@@ -750,7 +809,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
       if(reached('login'))items.push('Карточка оператора');
       if(reached('terminal'))items.push('Журнал проходов · 0317');
       if(reached('fileRecovery'))items.push('Изъятое дело · пломба С-17');
-      if(reached('archive'))items.push('Оригинал кассеты ночного обхода');
+      if(reached('archive'))items.push(this.objectiveType==='rewindEnd'?'Кассета в проекторе 504':'Оригинал кассеты ночного обхода');
       if(reached('cabinet'))items.push('Пропуск дежурного');
       if(reached('lineCut'))items.push('Маркировка кросса · красный / синий / белый');
       if(secret)items.push('Записка о наружной линии');
@@ -772,6 +831,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
     },
     serialize(){
       const state={routeVersion:2,step:route[index][1],secret,wiring};
+      if(state.step==='rewindEnd')state.rounds=rounds.snapshot();
       if(state.step==='blindEnd')state.scan=scanner.serialize();
       if(state.step==='gridControl')state.contacts=contacts;
       const completed=sideMissions.serialize();
@@ -780,6 +840,7 @@ export function createCampaign(saved, {world,ui,audio,end}) {
     },
     networkState(){
       const state=this.serialize(), task=taskStatus();
+      if(state.step==='inspection')state.rounds=rounds.snapshot();
       if(task)state.task=task;
       return state;
     },

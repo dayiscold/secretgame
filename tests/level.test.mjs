@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { buildWorld } from '../src/world.js';
 import { floors } from '../src/layout.js';
+import { buildingRoute } from '../src/hall-route.js';
 import { createGameplay } from '../src/gameplay.js';
 
 const floorHeight = 3.6;
@@ -66,6 +67,52 @@ function toggleAll(world, open) {
   world.reset({ doors: doors.map(() => open) });
   return doors;
 }
+
+test('маршрут на плане проходим к дверям, на лестницу и от лифта на другом этаже', t=>{
+  const world=makeWorld(t);
+  const route=(floor,player,room,task,power=false,phase={})=>{
+    const result=buildingRoute(floor,player,room,task,phase,{power,canStand:world.canStand});
+    assert.ok(result,task);
+    for(const [n,path] of Object.entries(result.paths)){
+      let p={...path[0],y:(n-3)*floorHeight};
+      for(const q of path.slice(1)){
+        p=world.move(p.x,p.z,p.y,q.x-p.x,q.z-p.z);
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.001,task+' · '+JSON.stringify({p,q}));
+      }
+    }
+    return result;
+  };
+  for(const n of levels)for(const room of floors[n].rooms){
+    if(room.secret)continue;
+    const path=route(n,floors[n].spawn,null,room.id).paths[n];
+    const end=path.at(-1);
+    assert.ok([room,...room.extraDoors??[]].some(({door:[x,z]})=>Math.hypot(end.x-x,end.z-z)<1),room.id);
+  }
+  for(const [floor,room,task] of [[3,'301','409'],[4,'413','516'],[5,'501','404'],[4,'417','322'],[5,'506-annex','exit']]){
+    const {paths,transfer}=route(floor,floors[floor].spawn,room,task);
+    const dest=task==='exit'?3:Number(task[0]);
+    const stair=floors[floor].stairs.find(s=>s.id===transfer);
+    assert.ok(stair);
+    for(const p of [paths[floor].at(-1),paths[dest][0]])assert.ok(Math.hypot(stair.x-p.x,stair.z-p.z)<.5);
+  }
+  const lift=route(3,world.liftTo(world.spawn,3),null,'501',true);
+  assert.equal(lift.transfer,'lift');
+  assert.ok(Math.abs(lift.paths[5][0].x-48.64)<.5);
+  world.setCampaignPhase({altered:true});
+  world.update(.05,world.spawn,true,'integrated');
+  route(3,world.spawn,'321','323',true,{altered:true});
+});
+
+test('звук дверной аномалии привязан к изменившейся двери на этаже игрока', t=>{
+  const world=makeWorld(t);
+  const player=world.liftTo(world.spawn,5);
+  const target=world.anomaly('door',player);
+  assert.equal(target.floor,5);
+  assert.equal(target.type,'door');
+  assert.ok(!target.campaignOnly);
+  assert.match(target.label,/Закрыть/);
+  assert.equal(world.serialize().doors.filter(Boolean).length,1);
+});
 
 test('таблички закреплены на геометрии, а указатель выхода светится в темноте', t => {
   const scene=new THREE.Scene();

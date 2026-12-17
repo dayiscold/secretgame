@@ -21,6 +21,7 @@ function session(saved) {
     targets:[...['drawerKey','login'].map(type=>({type,activate:()=>events.activated.push(type)})),
       ...sideTargets,testPost,serverRack,receiver],
     floorAt:y=>3+Math.round(y/3.6),
+    roomAt:p=>p.x>36 && p.x<44 && p.z<16 && p.y===3.6?'403':null,
     campaignEvent:event=>events.cues.push(event),
   };
   const ui={
@@ -85,7 +86,7 @@ test('побочные задания можно решить независим
 });
 
 test('оптическая пара прощает ошибку, учитывает движение и свет и сохраняет успешные замеры',()=>{
-  const {campaign,tick,use}=session({step:'blindEnd'});
+  const {campaign,tick,use,events}=session({step:'blindEnd'});
   const walk=()=>tick(4,atSensors,{moving:true});
   const stop=options=>tick(2,atSensors,options);
   tick(4,atMeter,{moving:true});
@@ -95,6 +96,7 @@ test('оптическая пара прощает ошибку, учитыва�
   walk();
   stop({flashlight:true});
   assert.equal(campaign.serialize().scan.samples,0);
+  assert.equal(events.checkpoints.length,0);
   walk();
   stop();
   walk();
@@ -102,15 +104,19 @@ test('оптическая пара прощает ошибку, учитыва�
   use('blindEnd');
   assert.equal(campaign.room,'517');
   assert.match(campaign.objective(),/1\/2/);
-  const restored=session(campaign.serialize());
+  assert.equal(events.checkpoints.length,1);
+  assert.equal(events.checkpoints[0].scan.samples,1);
+  const restored=session(events.checkpoints[0]);
   restored.tick(4,atSensors,{moving:true});
   const replica=session().campaign;
   replica.sync(restored.campaign.networkState());
   assert.equal(replica.environment.scanning,true);
   assert.equal(replica.objective(),restored.campaign.objective());
   restored.tick(2,atSensors);
-  restored.use('blindEnd');
-  assert.equal(restored.campaign.room,'510');
+  const ready=session(restored.events.checkpoints.at(-1));
+  assert.equal(ready.campaign.serialize().scan.samples,2);
+  ready.use('blindEnd');
+  assert.equal(ready.campaign.room,'510');
 });
 
 test('контакты меняют свет крестом, подсказка и сброс работают после загрузки',()=>{
@@ -216,6 +222,14 @@ test('семь глав проходятся по порядку, решения
   use('secretMemo');
   assert.equal(campaign.serialize().secret,true);
   use('archive');
+  assert.equal(campaign.room,'504');
+  use('rewindStart');
+  use('rewindEnd');
+  assert.equal(campaign.room,'503');
+  for(const x of [24.5,34.5,45.5]){
+    tick(1,{x,y:7.2,z:17.2,yaw:Math.PI/2});
+  }
+  use('rewindEnd');
   assert.equal(campaign.chapter,5);
   assert.equal(campaign.phase,4);
   use('silentPhone');
@@ -225,6 +239,9 @@ test('семь глав проходятся по порядку, решения
   assert.equal(campaign.room,'403');
   use('cabinet');
   events.submitCode('0317');
+  assert.equal(campaign.objectiveType,'inspection');
+  tick(10,{x:41,y:3.6,z:7},{hidden:true});
+  assert.equal(campaign.objectiveType,'lineCut');
   use('lineCut');
   use('decodeTerminal');
   choose('ИБП → ДИСКИ → СЕТЬ');
@@ -241,14 +258,14 @@ test('семь глав проходятся по порядку, решения
   choose(0,5,7);
   assert.equal(campaign.room,'417');
   use('gridSeal');
-  assert.deepEqual(campaign.environment,{revealed:false,altered:false,refuge:false,reserve:false});
+  assert.deepEqual(campaign.environment,{afterBlackout:true,revealed:false,altered:false,refuge:false,reserve:false});
   use('mirrorGate');
   assert.equal(campaign.objectiveType,'roomProof');
-  assert.deepEqual(campaign.environment,{revealed:true,altered:false,refuge:false,reserve:false});
+  assert.deepEqual(campaign.environment,{afterBlackout:true,revealed:true,altered:false,refuge:false,reserve:false});
   use('roomProof');
-  assert.deepEqual(campaign.environment,{revealed:true,altered:true,refuge:false,reserve:false});
+  assert.deepEqual(campaign.environment,{afterBlackout:true,revealed:true,altered:true,refuge:false,reserve:false});
   use('alteredPassage');
-  assert.deepEqual(campaign.environment,{revealed:true,altered:false,refuge:true,reserve:false});
+  assert.deepEqual(campaign.environment,{afterBlackout:true,revealed:true,altered:false,refuge:true,reserve:false});
   use('safeRoom');
   assert.equal(campaign.chapter,7);
   assert.equal(campaign.phase,5);

@@ -4,6 +4,7 @@ import { createCampaign } from './campaign.js';
 import { createHorror, monsterSeesPlayer, MONSTER_SCREAM_DISTANCE, MONSTER_SCREAM_INTERVAL } from './horror.js';
 import { createFinale } from './finale.js';
 import { createPresence } from './presence.js';
+import { createHorrorDirector } from './horror-director.js';
 import { monsterState, showMonster } from './lan-monsters.js';
 
 const CODE = '0317';
@@ -27,6 +28,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
     if(point && event!=='step')ui.spatial?.(event,position(point),floor,variant);
   }} : officeAudio;
   const presence=createPresence(world,scene,officeAudio);
+  const director=createHorrorDirector(world,scene,officeAudio,(floor,kind,id)=>ui.ambush?.(floor,kind,id));
   scene.add(entity.body);
   let campaign = null, horror = null, finale = null, finaleActive = false;
   let stage = 0, charge = 100, light = false, hidden = false, finished = false;
@@ -39,6 +41,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
   let nextSightCheck = 0, lightVisible = false;
   let activeFloor = null;
   let pursuitPressure = 0;
+  let staged=false;
   let refugeChase=false, acousticRoom;
   let pursuitId=null, lastEntityPosition=null, entityMoved=false;
   let replicaState=null, blackoutScareIn=6, glimpseCooldown=0, lastGlimpse=false, lastHunt=false, lungeCooldown=0;
@@ -61,8 +64,10 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
     horror = null;
     finale?.setActive(false);
     finaleActive=false;
+    staged=false;
     refugeChase=false;
     presence.reset();
+    director.reset();
     stage = Number.isInteger(saved.stage) ? Math.min(5,Math.max(0,saved.stage)) : 0;
     drawerKey = saved.drawerKey === true || stage >= 1;
     diagram = saved.diagram === true || stage >= 2 || (saved.version === 1 && stage >= 1);
@@ -114,7 +119,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
     ui.caught(id,floor,reason);
   }
   function witnessHide(actor,lit,id) {
-    if(!actor || finished || world.inRefuge?.(actor))return false;
+    if(!actor || finished || world.inRefuge?.(actor) || campaign?.stagedEncounter)return false;
     let floor;
     if(finaleActive)floor=finale.witnessHide(actor,{light:lit});
     else {
@@ -128,10 +133,13 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
   }
   function interact(target,actor=lastPlayer,actorId) {
     if (finished) return;
-    if (hidden) {
+    // The host also processes other players' interactions while in cover.
+    if (hidden && actor===lastPlayer) {
+      director.note('unhidden');
       hidden = false; hideView = null; ui.notify('Вы покинули укрытие.'); return;
     }
     if (!target) return;
+    if(actor===lastPlayer && ['drawer','deskDrawer','storage','cabinet'].includes(target.type))director.note('storage');
     if(target.type==='safeRoom' && campaign?.objectiveType==='safeRoom' && actor &&
        world.inRefuge && !world.inRefuge(actor)){
       ui.notify('Войдите в 318, чтобы разомкнуть контур изнутри.');
@@ -144,7 +152,9 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
         hidden = true; light = false;
         if (!campaign && !entity.body.visible) retreat(lastPlayer,22);
         hideView = position(target.hideView || target);
-        ui.notify('Вы в укрытии. Прислушайтесь к шагам. E — выйти.'); break;
+        if(campaign?.objectiveType!=='inspection' || world.roomAt?.(target)!=='403')
+          ui.notify('Вы в укрытии. Прислушайтесь к шагам. E — выйти.');
+        break;
       case 'drawerKey':
         if (drawerKey) { ui.notify('Ключ с биркой «301» уже у вас.'); break; }
         drawerKey = true;
@@ -348,7 +358,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       nextScream = elapsed+MONSTER_SCREAM_INTERVAL;
     }
   }
-  function localHorror(dt,player){
+  function localHorror(dt,player,input){
     const state=replica ? replicaState : encounterState();
     const floor=floorAt(player.y);
     glimpseCooldown=Math.max(0,glimpseCooldown-dt);
@@ -365,11 +375,16 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
     const refuge=world.inRefuge?.(player);
     const hunting=closest<16 && !hidden && !refuge;
     pursuitPressure=hunting ? Math.max(0,1-closest/16) : 0;
+    const stagedHere=campaign?.stagedEncounter;
     presence.update(dt,player,{
-      phase:campaign?.phase??(officeLit()?1:2),hidden:hidden || refuge,
-      hunting,lit:light,mutate:!replica,
+      phase:campaign?.phase??(officeLit()?1:2),hidden:hidden || refuge || Boolean(stagedHere) || campaign?.phase===5 || director.busy,
+      hunting,lit:light,mutate:!replica,step:campaign?.objectiveType,occupied:Boolean(state?.monster),
     });
-    if(hidden || refuge)pressure*=.35;
+    const timed=['lineTest','serverRestart','blindEnd','safeRoom'].includes(campaign?.objectiveType);
+    director.update(dt,player,{...input,light:light && !presence.fault,hidden,phase:campaign?.phase??(officeLit()?1:2),
+      blocked:input.protected || refuge || stagedHere || timed || presence.active || Boolean(state?.monster) ||
+        (!campaign && stage>=4) || glimpseCooldown>10});
+    if(hidden || refuge)pressure*=stagedHere?.actor?.stoop ? .9 : .35;
     audio.threat(pressure);
     officeAudio.musicScene?.(hidden || refuge || presence.quiet && !hunting?'quiet':
       hunting?'hunt':campaign?.phase===5?'finale':'explore');
@@ -438,12 +453,32 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
         foot = input.running ? 0.31 : input.crouch ? 0.7 : 0.52;
       }
     }
-    if(replica){if(!input.inactive)localHorror(dt,player);return;}
+    if(replica){if(!input.inactive)localHorror(dt,player,input);return;}
     if(horror){
       campaign.update(player,hidden,{dt,players:[
-        {...player,hidden,moving:input.moving,flashlight:light && !presence.fault,protected:input.protected},
+        {...player,pitch:input.pitch,hidden,moving:input.moving,flashlight:light && !presence.fault,protected:input.protected},
         ...(input.peers??[]),
       ]});
+      const encounter=campaign.stagedEncounter;
+      if(Boolean(encounter)!==staged){
+        staged=Boolean(encounter);
+        horror.reset();
+        presence.reset();
+        lastEntityPosition=null;
+      }
+      if(encounter){
+        const {actor}=encounter;
+        entity.body.visible=Boolean(actor);
+        if(actor){
+          if(entity.body.userData.floor!==actor.floor)entity.selectFloor(actor.floor);
+          entity.body.position.copy(actor);
+          entity.body.rotation.y=actor.yaw;
+          entityMoved=actor.moving;
+          entity.animate(elapsed,actor.moving,false,false,actor.stoop);
+        }
+        if(!input.inactive)localHorror(dt,player,input);
+        return;
+      }
       const local={...input,light:light && !presence.fault,hidden:hidden || input.protected || world.inRefuge?.(player),phase:campaign.phase};
       let focus={player,controls:local,id:input.id};
       const seekingRefuge=campaign.objectiveType==='safeRoom';
@@ -477,7 +512,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
         refugeChase=horror.forcePursuit?.(focus.player)===true;
       const caught=finaleActive
         ? finale.update(dt,focus.player,{...focus.controls,step:campaign.objectiveType,players})
-        : horror.update(dt,focus.player,focus.controls);
+        : horror.update(dt,focus.player,{...focus.controls,directing:director.busy});
       const body=entity.body;
       entityMoved=Boolean(lastEntityPosition && body.visible && distance(body.position,lastEntityPosition)>.001);
       lastEntityPosition=body.visible?position(body.position):null;
@@ -491,11 +526,11 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       if (nextAnomaly<=0) { anomaly(player); nextAnomaly = 19 + Math.random()*21; }
       track(dt,player,input);
     }
-    if(!input.inactive && !finished)localHorror(dt,player);
+    if(!input.inactive && !finished)localHorror(dt,player,input);
   }
   return {
     start, update, interact,
-    resetLocal(){hidden=false;hideView=null;light=false;},
+    resetLocal(){hidden=false;hideView=null;light=false;director.reset();},
     networkState(){return {campaign:campaign?.networkState(),...encounterState()};},
     witnessHide:(peer)=>witnessHide(peer,peer.flashlight,peer.id),
     syncState(state){
@@ -504,7 +539,7 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       world.setCampaignPhase?.(campaign?.environment);
     },
     syncMonsters(state,dt){
-      showMonster(entity,state?.monster,dt,elapsed);
+      showMonster(entity,state?.monster,dt,elapsed,campaign?.stagedEncounter?.actor?.stoop);
       if(state?.finale)finale??=createFinale(world,scene,audio);
       finale?.sync(state?.finale,dt,elapsed);
     },
@@ -517,11 +552,13 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       officeAudio.exertion(false,dt);
     },
     scareAudio(kind,variant){
+      director.note('shock');
       officeAudio.resume();
       if(kind==='caught')officeAudio.threat(0);
-      officeAudio.play(kind==='caught'?'scare':'glimpse',undefined,undefined,variant);
+      officeAudio.play(kind==='glimpse'?'glimpse':'scare',undefined,undefined,variant);
     },
     arriveByLift(player) {
+      director.note('lift');
       if(horror)horror.arriveByLift(player);
       else retreat(player, 12);
       audio.resume(); audio.play('lift');
@@ -533,10 +570,12 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       if (hidden || finished) return;
       if (!charge) { ui.notify('Батарея пуста. Зарядите фонарь в 401.'); return; }
       light = !light; audio.play('click');
+      if(!light)director.note('extinguished');
     },
     get chapter() { return campaign?.chapter ?? null; },
     get chapterCount() { return campaign?.chapterCount ?? 0; },
     get chapterTitle() { return campaign?.chapterTitle ?? ''; },
+    get objectiveType() { return campaign?.objectiveType; },
     get power() { return power(); },
     get officeLit() { return officeLit(); },
     get hidden() { return hidden; },
@@ -571,6 +610,6 @@ export function createGameplay(world, scene, ui, {replica=false,cooperative=fals
       return {version:2,stage,drawerKey,diagram,login,battery:charge,flashlight:light,blackoutIn};
     },
     pause: audio.pause,
-    dispose() { campaign?.dispose(); finale?.dispose(); presence.dispose(); entity.dispose(); audio.dispose(); },
+    dispose() { campaign?.dispose(); finale?.dispose(); presence.dispose(); director.dispose(); entity.dispose(); audio.dispose(); },
   };
 }

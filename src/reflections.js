@@ -100,6 +100,7 @@ function createBloom(renderer,screen,geometry){
 }
 
 export function createOfficeRenderer(renderer,scene,camera){
+  const torch=camera.children.find(entry=>entry.isSpotLight);
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
   const gl=renderer.getContext();
   const sampleCounts=hdr ? gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES) : null;
@@ -123,6 +124,8 @@ export function createOfficeRenderer(renderer,scene,camera){
       projectionScale:{value:new THREE.Vector2()},
       resolution:{value:size},
       occlusion:{value:0},
+      beam:{value:false},
+      beamAxis:{value:new THREE.Vector3()},
       tape:{value:false},
       tapeFrame:{value:0},
     },
@@ -136,6 +139,8 @@ export function createOfficeRenderer(renderer,scene,camera){
       uniform vec2 projectionScale;
       uniform vec2 resolution;
       uniform float occlusion;
+      uniform bool beam;
+      uniform vec3 beamAxis;
       uniform bool tape;
       uniform float tapeFrame;
 
@@ -150,6 +155,28 @@ export function createOfficeRenderer(renderer,scene,camera){
       vec3 viewPoint(vec2 uv,float z){
         vec4 p=inverseProjection*vec4(uv*2.-1.,z*2.-1.,1.);
         return p.xyz/p.w;
+      }
+
+      // Integrate light scattered by the air from the near lens up to the
+      // visible surface. Logarithmic spacing favours the in-focus foreground.
+      float flashlightScatter(vec3 point){
+        vec3 ray=normalize(point);
+        float limit=min(length(point),11.);
+        float sum=0.;
+        float previous=.61;
+        for(int i=1;i<=7;i++){
+          float end=min(limit,.61*exp2(float(i)*.60));
+          float lengthStep=max(0.,end-previous);
+          vec3 local=ray*(previous+lengthStep*.5)-vec3(.22,-.20,-.61);
+          float along=dot(local,beamAxis);
+          vec3 lateral=local-beamAxis*along;
+          float width=.035+max(along,0.)*.405;
+          float radius=dot(lateral,lateral)/(width*width);
+          float scatter=1.-smoothstep(.0,1.08,radius);
+          sum+=scatter*lengthStep*smoothstep(-.05,.46,along)/(1.+along*along*.45);
+          previous=end;
+        }
+        return sum;
       }
 
       void main(){
@@ -195,6 +222,9 @@ export function createOfficeRenderer(renderer,scene,camera){
             float continuous=1.-smoothstep(.08,.27,max(length(dx),length(dy)));
             color*=1.-occlusion*continuous*min(ambient*.43,1.);
           }
+          if(beam && center.z<-.6){
+            color+=vec3(.017,.015,.011)*flashlightScatter(center);
+          }
           color+=texture2D(bloom,uvScreen).rgb*.20;
         }
         gl_FragColor=vec4(color,1.);
@@ -230,6 +260,8 @@ export function createOfficeRenderer(renderer,scene,camera){
     if(withDepth)material.uniforms.projectionScale.value.set(camera.projectionMatrix.elements[0],camera.projectionMatrix.elements[5]);
     material.uniforms.image.value=target.texture;
     material.uniforms.occlusion.value=withDepth ? quality==='high'?.52:.43 : 0;
+    material.uniforms.beam.value=withDepth && Boolean(torch?.visible);
+    if(material.uniforms.beam.value)material.uniforms.beamAxis.value.subVectors(torch.target.position,torch.position).normalize();
     material.uniforms.tape.value=tape;
     material.uniforms.tapeFrame.value=Math.floor(age*12)%1536;
     renderer.setRenderTarget(target);

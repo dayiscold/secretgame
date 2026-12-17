@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { acquireSkin } from './monster-skin.js';
 
 const { smoothstep, clamp, damp, lerp }=THREE.MathUtils;
 const tau=Math.PI*2;
@@ -16,15 +17,18 @@ export function createFloorMonsters(fixedVariant) {
   body.name='floor-monster';
   body.visible=false;
   const sphere=new THREE.SphereGeometry(1,16,12);
-  const resources=new Set([sphere]);
+  const surface=acquireSkin();
+  const resources=new Set([sphere,surface]);
+  const dermis={map:surface.map,bumpMap:surface.bumpMap,bumpScale:surface.bumpScale};
   function material(color, roughness=.88, options={}) {
     const result=new THREE.MeshStandardMaterial({color,roughness,...options});
     resources.add(result);
     return result;
   }
-  const skin=material(0x9e9584), oldSkin=material(0x827760), beastSkin=material(0x677164);
+  const skin=material(0xb8ac9e,.68,dermis), oldSkin=material(0x968870,.79,dermis), beastSkin=material(0x798474,.59,dermis);
   const dark=material(0x131111), socket=material(0x211c1b), enamel=material(0x99917d);
-  const eye=material(0x827b71,.39);
+  const eye=material(0x9b9383,.24,{emissive:0x322d20});
+  const glint=material(0xc9d8d5,.14,{emissive:0xafa98e});
   const hair=material(0x484035), greyHair=material(0x594f42);
   const dress=material(0x303a36), oldDress=material(0x423e31), beastCloth=material(0x272d2a);
 
@@ -54,12 +58,16 @@ export function createFloorMonsters(fixedVariant) {
   }
   function face(head,flesh,width,floor) {
     const aged=floor===4, heavy=floor===5, eyeSpan=width*.48;
-    const geometry=new THREE.SphereGeometry(1,24,16), positions=geometry.attributes.position;
-    const faceMat=material(0xffffff,.82,{vertexColors:true});
+    const geometry=new THREE.SphereGeometry(1,64,52), positions=geometry.attributes.position;
+    const faceMat=material(0xffffff,.69,{vertexColors:true,...dermis});
     const bruise=new THREE.Color(aged?0x37291f:heavy?0x243330:0x403036);
     const color=new THREE.Color(), colors=[];
     function front(x,y) {
       return -.030*patch(Math.abs(x),y,eyeSpan,.033,.036,.038)
+        +.013*patch(Math.abs(x),y,eyeSpan,.066,.044,.014)
+        -.006*patch(Math.abs(x),y,.017,-.022,.008,.009)
+        -.005*patch(Math.abs(x),y,.046,-.06,.009,.048)
+        +.002*Math.sin(y*320+x*36)*patch(x,y,0,.1,.09,.037)
         +.022*patch(Math.abs(x),y,eyeSpan*1.35,-.021,.049,.043)
         +.039*patch(x,y,0,-.013,.018,.048)
         -.018*patch(x,y,-.008,-.104,.038,.035);
@@ -71,7 +79,9 @@ export function createFloorMonsters(fixedVariant) {
       const vertical=positions.getY(i), depth=positions.getZ(i);
       const y=vertical*.19, x=positions.getX(i)*width*(1-.23*gaussian(y,-.12,.071));
       const mask=smoothstep(depth,0,.4);
-      const weathering=.14+.08*Math.sin(136*x+67*y)*Math.cos(73*y)+.06*Math.sin(114*x+150*y);
+      const crease=patch(Math.abs(x),y,eyeSpan+.004*Math.sin(y*56),-.017,.006,.071);
+      const weathering=.17+.12*Math.sin(136*x+67*y)*Math.cos(73*y)+.09*Math.sin(114*x+150*y)
+        +.36*crease*mask+.07*Math.sin(796*x+37*y)*Math.cos(454*y+13*x);
       const hollow=patch(Math.abs(x),y,eyeSpan,.018,.035,.038)*.62;
       const wound=patch(x,y,(aged?1:-1)*width*.59+Math.sin(y*61)*.007,-.065,.017,.067)*.53;
       color.copy(flesh.color).lerp(bruise,clamp(weathering+(hollow+wound)*mask,0,.86));
@@ -89,7 +99,23 @@ export function createFloorMonsters(fixedVariant) {
       const x=side*eyeSpan, y=.034+side*(aged?.013:.006), z=surface(x,y);
       oval(head,socket,x,y,z+.004,.031,side<0?.016:.021,.013).rotation.z=side*.19;
       const blind=floor===3&&side<0 || heavy&&side>0;
-      if(!blind)oval(head,eye,x-side*.010,y-.003,z+.017,.005,.006,.003);
+      const cx=x-side*.006;
+      oval(head,eye,cx,y,z+.016,.014,.011,.009);
+      if(!blind){
+        oval(head,dark,cx-side*.002,y,z+.023,.007,.008,.004);
+        oval(head,glint,cx+.001,y+.003,z+.027,.00165,.00165,.001);
+      }
+      oval(head,socket,side*.012,-.025,surface(side*.012,-.025),.005,.003,.004).rotation.z=side*.43;
+      // Dried tracks below the socket follow the cheek as it narrows.
+      for(let j=0;j<2;j++){
+        const trail=[];
+        for(let i=0;i<7;i++){
+          const py=y-.012-i*(j?.012:.02);
+          const px=x+side*(.012-j*.019+.002*Math.sin(i*1.72)-i*.001);
+          trail.push([px+Math.sin(py*30)*.012,py+(aged?.11:.055)*px,surface(px,py)+.001]);
+        }
+        strand(head,socket,trail,j?.0009:.00145);
+      }
     }
     const jaw=oval(head,dark,-.004,heavy?-.081:-.098,heavy?.092:.093,
       width*(heavy?.43:.27),heavy?.060:aged?.046:.028,.016);
@@ -109,6 +135,8 @@ export function createFloorMonsters(fixedVariant) {
     forearm.rotation.z=side*.075;
     const wrist=joint(elbow,side*width*.32,-lower,.015);
     oval(wrist,flesh,0,-width*.50,.016,width*.71,width*1.06,width*.52).rotation.z=side*.10;
+    strand(wrist,flesh,[[-side*width*.42,-width*.38,.018],[-side*width*.91,-width*.92,.038],
+      [-side*width*.94,-width*1.36,.063]],width*.19);
     const fingerLength=heavy?.134:aged?.108:.087;
     for(let i=0;i<4;i++){
       const x=(i-1.5)*width*.36;
@@ -125,8 +153,8 @@ export function createFloorMonsters(fixedVariant) {
     const knee=joint(thigh,0,-upper,0);
     oval(knee,flesh,0,-lower*.49,-.006,heavy?.087:.029,lower*.55,heavy?.088:.031);
     const ankle=joint(knee,0,-lower,0);
-    oval(ankle,dark,0,-.004,heavy?.068:.041,heavy?.117:.044,heavy?.047:.031,heavy?.139:.084);
-    return {hipHeight,upper,lower,thigh,knee,ankle,sole:heavy?.050:.034};
+    const shoe=oval(ankle,dark,0,-.004,heavy?.068:.041,heavy?.117:.044,heavy?.047:.031,heavy?.139:.084);
+    return {hipHeight,upper,lower,thigh,knee,ankle,shoe,sole:shoe.scale.y-shoe.position.y};
   }
   function woman(floor,aged) {
     const model=new THREE.Group();
@@ -158,13 +186,13 @@ export function createFloorMonsters(fixedVariant) {
     oval(spine,flesh,aged?.016:-.008,1.465,.025,.048,.118,.053).rotation.x=.20;
     const head=joint(spine,aged?.025:-.007,1.599,aged?.075:.015);
     const mouth=face(head,flesh,aged?.099:.104,floor);
-    const hairMat=aged?greyHair:hair;
+    const hairMat=aged?greyHair:hair,locks=[];
     oval(head,hairMat,0,.028,-.047,.114,.171,.098);
     for(let i=0;i<16;i++){
       const angle=1.22+i/15*(tau-2.44), x=Math.sin(angle)*.114, z=Math.cos(angle)*.11;
       const bottom=aged?.29+(i%4)*.029:.40+(i%5)*.032;
-      strand(head,hairMat,[[x*.64,.168,z*.55-.034],[x,.026,z-.038],
-        [x*1.05,-bottom*.56,z*.83-.036],[x*.86+Math.sin(i)*.025,-bottom,z*.64-.013]],.009+i%3*.0015);
+      locks.push(strand(head,hairMat,[[x*.64,.168,z*.55-.034],[x,.026,z-.038],
+        [x*1.05,-bottom*.56,z*.83-.036],[x*.86+Math.sin(i)*.025,-bottom,z*.64-.013]],.009+i%3*.0015));
     }
     const arms=[],legs=[];
     for(const side of [-1,1]){
@@ -173,7 +201,32 @@ export function createFloorMonsters(fixedVariant) {
       legs.push(leg(model,{side,flesh,fabric}));
     }
     model.scale.y=(aged?2.25:1.77)/1.82;
-    return {model,torso,head,mouth,arms,legs};
+    // Keep the hem around her legs as she folds forward over the desk.
+    const rest=positions.array.slice();
+    const vertex=new THREE.Vector3(), inverse=new THREE.Quaternion();
+    let folded=false;
+    function drape(bend,planted=false){
+      if(!bend && !folded)return;
+      folded=bend>0;
+      positions.array.set(rest);
+      if(folded){
+        inverse.copy(torso.quaternion).invert();
+        for(let i=0;i<positions.count;i++){
+          vertex.fromBufferAttribute(positions,i);
+          const y=vertex.y;
+          if(y>=1.04)continue;
+          const weight=bend*(1-smoothstep(y,planted?.4:.71,1.04));
+          if(!planted)vertex.z+=.13*gaussian(y,.45,.28);
+          vertex.y=y*(planted?1:.73)-torso.position.y;
+          vertex.applyQuaternion(inverse);
+          positions.setXYZ(i,lerp(positions.getX(i),vertex.x,weight),
+            lerp(y,vertex.y+.91,weight),lerp(positions.getZ(i),vertex.z,weight));
+        }
+      }
+      positions.needsUpdate=true;
+      geometry.computeVertexNormals();
+    }
+    return {model,torso,head,mouth,arms,legs,drape,locks};
   }
   function beastTorso(parent) {
     const geometry=new THREE.SphereGeometry(1,28,20), position=geometry.attributes.position;
@@ -195,7 +248,7 @@ export function createFloorMonsters(fixedVariant) {
     geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
     geometry.computeVertexNormals();
     resources.add(geometry);
-    const mesh=new THREE.Mesh(geometry,material(0xffffff,.85,{vertexColors:true}));
+    const mesh=new THREE.Mesh(geometry,material(0xffffff,.61,{vertexColors:true,...dermis,bumpScale:.005}));
     mesh.position.set(0,1.03,-.034);
     mesh.castShadow=true;
     mesh.receiveShadow=true;
@@ -236,11 +289,11 @@ export function createFloorMonsters(fixedVariant) {
     body.userData.floor=active.floor;
     body.userData.monster=active.model.name;
   }
-  function poseLeg({hipHeight,upper,lower,thigh,knee,ankle,sole},phase,stance,reach,lift,walk,hunt){
+  function poseLeg({hipHeight,upper,lower,thigh,knee,ankle,sole},phase,stance,reach,lift,walk,hunt,bend){
     const planted=phase<stance;
     const travel=planted?phase/stance:(phase-stance)/(1-stance);
     const swing=planted?0:Math.sin(travel*Math.PI);
-    thigh.position.y=hipHeight-walk*(.012+hunt*.027);
+    thigh.position.y=hipHeight-walk*(.012+hunt*.027)-.16*bend;
     const drop=thigh.position.y-sole-walk*lift*swing;
     const limit=Math.sqrt(Math.max(0,(upper+lower-.002)**2-drop**2));
     const wanted=walk*reach*(planted?1-2*travel:2*smoothstep(travel,0,1)-1);
@@ -251,7 +304,7 @@ export function createFloorMonsters(fixedVariant) {
     knee.rotation.x=Math.PI-Math.acos(clamp((upper**2+lower**2-distance**2)/(2*upper*lower),-1,1));
     ankle.rotation.x=-thigh.rotation.x-knee.rotation.x+.20*swing*walk;
   }
-  function animate(time,moving,hunting=false,lunging=false) {
+  function animate(time,moving,hunting=false,lunging=false,stoop=0) {
     const {floor,torso,head,mouth,arms,legs}=active;
     const style=gaitProfiles[floor];
     const heavy=floor===5, aged=floor===4;
@@ -274,7 +327,16 @@ export function createFloorMonsters(fixedVariant) {
     head.rotation.z=(aged?-.17:heavy?.10:-.065)+glance*(heavy?-.17:.26)-sway*.029+lunge*.047*Math.sin(time*29);
     head.rotation.x=(heavy?.13:aged?.10:.034)-hunt*style.lean*.81-landing*.025-.23*lunge;
     head.rotation.y=(aged?.115:heavy?-.052:0)+glance*(aged?-.43:.30)-torso.rotation.y*.77;
-    const opening=hunt*.42+lunge*(.8+.15*Math.sin(time*18));
+    const bend=aged?clamp(stoop,0,1):0;
+    if(bend){
+      torso.rotation.x=lerp(torso.rotation.x,1.91,bend);
+      torso.position.y-=.29*bend;
+      head.rotation.x=lerp(head.rotation.x,-1.84+.04*Math.sin(time*3),bend);
+      head.rotation.z=lerp(head.rotation.z,-.46+.11*Math.sin(time*2),bend);
+      head.rotation.y*=1-bend;
+    }
+    if(aged)active.drape(bend);
+    const opening=hunt*.42+lunge*(.8+.15*Math.sin(time*18))+bend*.87;
     mouth.jaw.scale.y=mouth.height*(1+.58*opening);
     mouth.jaw.position.y=mouth.center-mouth.height*.48*opening;
     const stance=lerp(heavy?.68:.64,.54,hunt);
@@ -288,12 +350,31 @@ export function createFloorMonsters(fixedVariant) {
       elbow.rotation.x=-(.13+Math.max(0,-pendulum)*.24+hunt*(dominant?.32:.56))+.35*lunge;
       wrist.rotation.x=.038-pendulum*.08-hunt*.17;
       wrist.rotation.z=side*(aged?.12:.062);
-      poseLeg(legs[i],(phase+i*.5)%1,stance,reach,style.lift*(1+hunt*.43),walk,hunt);
+      if(bend){
+        axis.rotation.x=lerp(axis.rotation.x,-1.45,bend);
+        axis.rotation.z+=side*.26*bend;
+        elbow.rotation.x=lerp(elbow.rotation.x,-1.82,bend);
+        wrist.rotation.x+=.39*bend;
+      }
+      poseLeg(legs[i],(phase+i*.5)%1,stance,reach,style.lift*(1+hunt*.43),walk,hunt,bend);
     }
   }
   selectFloor(fixedVariant??3);
   return {
     body,selectFloor,animate,
+    // Sample a scripted pose directly, without blending from an earlier encounter.
+    samplePose(time,phase,walk,hunt,reach){
+      Object.assign(active,{time,phase,walk,hunt,reach});
+      for(const {axis,elbow,wrist} of active.arms){
+        axis.rotation.set(0,0,0);elbow.rotation.set(0,0,0);wrist.rotation.set(0,0,0);
+      }
+      for(const {thigh,knee,ankle} of active.legs){
+        thigh.position.z=active.floor===5?-.055:0;
+        thigh.rotation.set(0,0,0);knee.rotation.set(0,0,0);ankle.rotation.set(0,0,0);
+      }
+      animate(time,walk>0,hunt>0,reach>0);
+      return active;
+    },
     dispose(){
       for(const resource of resources)resource.dispose();
       body.removeFromParent();

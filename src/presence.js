@@ -3,6 +3,13 @@ import { createFloorMonsters } from './monsters.js';
 
 export function createPresence(world,scene,audio,random=Math.random){
   let time=0,next=21,faultUntil=0,quietUntil=0,task=null,figure=null,started=0;
+  const crossings=new Set();
+  // Sight lines through the two main junctions. The early shift cannot kill.
+  const passages={
+    routeTicket:{x:48.2,z:40.76,dx:-1,dz:0},
+    nightPhone:{x:25.74,z:17.24,dx:0,dz:1},
+    alteredPassage:{x:48.2,z:35,dx:0,dz:1},
+  };
   const behind=(p,range,side=0)=>({
     x:p.x+Math.sin(p.yaw)*range+Math.cos(p.yaw)*side,
     y:p.y+.15,z:p.z+Math.cos(p.yaw)*range-Math.sin(p.yaw)*side,
@@ -19,11 +26,35 @@ export function createPresence(world,scene,audio,random=Math.random){
     figure.body.visible=true;
     started=time;task=point;
   }
-  function update(dt,player,{phase,hidden,hunting,lit,mutate}){
+  function update(dt,player,{phase,hidden,hunting,lit,mutate,step,occupied}){
     time+=dt;
+    const crossing=passages[step];
+    if(crossing && !crossings.has(step) && !hidden && !occupied && !task && world.floorAt(player.y)===3){
+      const {x,z,dx,dz}=crossing;
+      const dist=Math.hypot(player.x-x,player.z-z);
+      const facing=(player.x-x)*Math.sin(player.yaw)+(player.z-z)*Math.cos(player.yaw);
+      const point={x,y:0,z,floor:3,dx,dz,yaw:Math.atan2(player.x-x,player.z-z)};
+      if(dist>=7 && dist<14 && facing>dist*.86 && world.visibleTarget?.(player,point)){
+        crossings.add(step);
+        show(point,player);
+        audio.play('metal',point,3);
+        quietUntil=time+5;
+        next=time+20;
+      }
+    }
     if(task){
       const age=time-started;
-      if(hidden || age>1.3 || world.floorAt(player.y)!==task.floor)resetFigure();
+      if(hidden || occupied || world.floorAt(player.y)!==task.floor)resetFigure();
+      else if(!task.normal){
+        const run=Math.max(0,age-.65);
+        figure.body.rotation.y=Math.atan2(task.dx,task.dz)*Math.min(1,run*7)+task.yaw*Math.max(0,1-run*7);
+        figure.body.position.set(task.x+task.dx*run*4.3,task.y,task.z+task.dz*run*4.3);
+        figure.animate(age,run>0,run>0);
+        if(age>1.95){
+          audio.play('whisper',behind(player,1.3,-.4),3);
+          resetFigure();
+        }
+      }else if(age>1.3)resetFigure();
       else{
         const retreat=Math.max(0,age-.55);
         figure.body.position.set(task.x+task.normal.x*retreat*.45,task.y,task.z+task.normal.z*retreat*.45);
@@ -42,7 +73,7 @@ export function createPresence(world,scene,audio,random=Math.random){
       return;
     }
     const doorways=world.observerDoor?.(player)??[];
-    if(doorways.length && roll<.34){
+    if(!occupied && doorways.length && roll<.34){
       show(doorways[Math.floor(random()*doorways.length)],player);
     }else if(roll<.52 && mutate){
       const prop=world.anomaly?.('shift',player);
@@ -65,9 +96,10 @@ export function createPresence(world,scene,audio,random=Math.random){
   }
   return {
     update,
-    reset(){time=0;next=21;faultUntil=0;quietUntil=0;resetFigure();},
+    reset(){time=0;next=21;faultUntil=0;quietUntil=0;crossings.clear();resetFigure();},
     get fault(){return time<faultUntil;},
     get quiet(){return time<quietUntil;},
+    get active(){return Boolean(task);},
     dispose(){figure?.dispose();shadow.dispose();},
   };
 }

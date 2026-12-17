@@ -23,7 +23,7 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
   let state,history,route,rest,episode,attention,silence,obstructed,lastFloor,step,sight,seen;
   let anomalyIn,lastEvent,distraction,heartbeat,screamCooldown;
   let patrolIn,waitForLeg,searchAnchor,investigateIn;
-  let pursuitSpeed,burstIn,burstLeft;
+  let pursuitSpeed,burstIn,burstLeft,threshold;
   function reset(){
     state='quiet';history=[];route=[];rest=14;episode=0;attention=0;silence=0;obstructed=0;
     lastFloor=null;step=0;sight=0;seen=false;anomalyIn=15;lastEvent=-1;distraction=0;heartbeat=0;
@@ -107,6 +107,47 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
     }
     return false;
   }
+  // Start out of sight on the inside of a real, open door. Keep a walkable
+  // route to the threshold, so hiding here never requires passing a wall.
+  function lieInWait(player){
+    if(!world.observerDoor || random()>.48)return false;
+    for(const door of world.observerDoor(player)){
+      if(!world.canStand(door) || separation(door,player)>10 || !canWalk(door,player))continue;
+      const {x,z}=door.normal;
+      for(const side of [.96,-.96,1.35,-1.35]){
+        const cover={x:door.x+z*side,y:door.y,z:door.z-x*side,floor:door.floor};
+        if(!world.canStand(cover) || world.visibleTarget(player,cover) || !canWalk(cover,door))continue;
+        threshold=position(door);
+        showAt(cover);
+        body.rotation.y=Math.atan2(-x,-z);
+        begin('ambush',[]);
+        return true;
+      }
+    }
+    return false;
+  }
+  // A patrol outside a closed office may have no player trail on its side.
+  // Probe the approach only. The actual crossing uses follow() and the door
+  // collider, so planning a route never opens doors from a distance.
+  function throughDoor(from,to,floor){
+    if(!world.roomAt)return [];
+    const origin=world.roomAt(from),destination=world.roomAt(to);
+    if(origin===destination || (origin && destination))return [];
+    const room=origin||destination;
+    let best=[],cost=Infinity;
+    for(const door of world.targets){
+      if(door.type!=='door' || door.floor!==floor || door.room!==room || door.campaignOnly || !door.normal)continue;
+      const {x,z,normal}=door;
+      const offset=origin ? .68 : -.68;
+      const near={x:x+normal.x*offset,z:z+normal.z*offset,y:from.y};
+      const far={x:x-normal.x*offset,z:z-normal.z*offset,y:to.y};
+      const distance=separation(from,near)+separation(far,to);
+      if(distance>=cost || !world.canStand(far) || !canWalk(from,near))continue;
+      best=canWalk(far,to)?[near,far,position(to)]:[near,far];
+      cost=distance;
+    }
+    return best;
+  }
   function routeTo(player){
     const from=body.position, floor=floorOf(from.y);
     if(floorOf(player.y)!==floor)return [];
@@ -118,7 +159,7 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
       checks++;
       if(canWalk(from,p))return history.slice(i);
     }
-    return [];
+    return throughDoor(from,player,floor);
   }
   function beginSearch(path){
     searchAnchor=position(path.at(-1)||body.position);
@@ -139,7 +180,11 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
         audio.play('stalk',behind,floorOf(player.y));
         break;
       case 2:audio.play('relay',source);break;
-      case 3:world.anomaly?.('door',player);audio.play('door',source);break;
+      case 3:{
+        const door=world.anomaly?.('door',player);
+        if(door)audio.play('door',door,door.floor);
+        break;
+      }
       case 4:{
         const shifted=world.anomaly?.('shift',player);
         if(shifted)audio.play('shift',shifted,shifted.floor);
@@ -190,7 +235,7 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
       :chooseLeg(body.position,null,[5.5,4,2.2]);
     if(leg)route=[leg];
   }
-  function update(dt,player,{phase=1,moving=false,running=false,crouch=false,light=false,hidden=false}={}){
+  function update(dt,player,{phase=1,moving=false,running=false,crouch=false,light=false,hidden=false,directing=false}={}){
     episode+=dt;
     screamCooldown=Math.max(0,screamCooldown-dt);
     if(!hidden && (!history.length || separation(history.at(-1),player)>.38)){
@@ -198,6 +243,7 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
       if(history.length>235)history.shift();
     }
     if(state==='quiet'){
+      if(directing)return false;
       anomalyIn-=dt;
       if(anomalyIn<=0 && !hidden){
         anomaly(player,phase);
@@ -209,10 +255,10 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
       const noise=moving ? running?2.45:crouch?.12:.79 : 0;
       attention=Math.max(0,attention+dt*(noise+(light?.34:0)-.30));
       if(attention>(phase===4?7:phase===2?15:11)){
-        if(!startPursuit(player))rest=1.2;
+        if(!lieInWait(player) && !startPursuit(player))rest=1.2;
       }else{
         patrolIn-=dt;
-        if(patrolIn<=0 && !startPatrol(player))patrolIn=3+random()*5;
+        if(patrolIn<=0 && !lieInWait(player) && !startPatrol(player))patrolIn=3+random()*5;
       }
       return false;
     }
@@ -224,7 +270,8 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
     const range=separation(body.position,player);
     const floor=floorOf(player.y),sameFloor=floorOf(body.position.y)===floor;
     const hearing=lastFloor===3?1.12:lastFloor===5?.82:1;
-    const hear=moving && range<hearing*(sameFloor?(running?23:crouch?2.6:10):(running?13:5.5));
+    const noiseRange=running?23:crouch?2.6:10;
+    const hear=moving && range<hearing*noiseRange*(sameFloor?1:.55);
     sight-=dt;
     const sense=sight<=0;
     if(sense){
@@ -232,6 +279,28 @@ export function createHorror(world,entity,audio,ui,random=Math.random){
       sight=state==='pursuit'?.105:.18;
     }
     investigateIn=Math.max(0,investigateIn-dt);
+    if(state==='ambush'){
+      entity.animate(episode,false);
+      if(episode>10 || !sameFloor){leave(8);return false;}
+      if(!hidden && episode>.55 && (hear || seen || range<3.8 || light && range<9)){
+        begin('observe',[threshold]);
+        audio.play('heavyBreath',body.position,floor);
+      }
+      return false;
+    }
+    if(state==='observe'){
+      if(route.length)follow(dt,1.55);
+      else{
+        if(!hidden && sameFloor)body.rotation.y=Math.atan2(player.x-body.position.x,player.z-body.position.z);
+        entity.animate(episode,false);
+      }
+      if(episode>1.46 && seen && !hidden && sameFloor && !route.length){
+        const path=routeTo(player);
+        if(path.length)begin('pursuit',path);
+      }
+      if(episode>4 || obstructed>.8)beginSearch([]);
+      return false;
+    }
     if(state!=='distracted' && state!=='pursuit' && !hidden && sense){
       if(seen){
         const path=routeTo(player);

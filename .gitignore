@@ -2,6 +2,7 @@ node_modules/
 dist/
 .qa/
 .idea/
+*.log
 
 # Private office photos and source archives
 officephoto/

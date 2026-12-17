@@ -22,6 +22,19 @@ dialog:has(.map-viewport){width:min(980px,97vw);padding:clamp(12px,2.4vh,24px);m
 #objective.scan-stop{color:#ff998b}
 #objective.scan-walk{color:#bcf5b1}
 .security-frame{display:block;width:100%;height:auto;border:1px solid #6f806a;filter:saturate(.6) contrast(1.13)}
+.security-time{display:flex;gap:6px;margin:6px 0 16px}
+.security-time button{flex:1;margin:0;font:13px monospace;padding:8px 0}
+.map-tabs button[aria-pressed=true]{background:var(--floor-color,#c9dfa7)}
+.map-tabs .map-destination::before{content:'◆';margin-right:5px;color:#ffbd69}
+.map-tabs .map-destination[aria-pressed=true]::before{color:#7a3116}
+.map-viewport~p:nth-of-type(2){color:#ffd69b;font-weight:600}
+.map-viewport,.map-viewport .floor-map{background-color:#99a59c;background-image:linear-gradient(#576d621f 1px,transparent 1px),linear-gradient(90deg,#576d621f 1px,transparent 1px);background-size:18px 18px}
+.floor{border-left:3px solid var(--floor-color)}
+.floor b,.objective small{color:var(--floor-color)}
+#hud.inspection :is(#aim,#toast,.hints,#battery){visibility:hidden}
+.objective,.floor,#battery,.hints{background:linear-gradient(100deg,#090e0ded,#0a100f99);box-shadow:0 1px 5px #0002}
+#prompt:not(:empty){padding:6px 12px;border-radius:2px;background:#0a100fa8;box-shadow:0 1px 14px #0002}
+@media(max-width:720px){#panel:has(.map-viewport){grid-template-columns:1fr}.map-tabs{justify-content:start}.map-tabs button{font-size:11px;padding:6px}}
 .vignette::after {
   content: "";
   position: absolute;

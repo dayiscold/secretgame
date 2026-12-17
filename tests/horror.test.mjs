@@ -4,7 +4,7 @@ import {Group} from 'three';
 import {createHorror} from '../src/horror.js';
 import {PLAYER_SPRINT_SPEED} from '../src/gameplay.js';
 
-function chase(){
+function chase(random=()=>.18){
   const yAt=z=>Math.max(0,Math.min(3.6,(z-50)*.45));
   const floors=[], sounds=[];
   const entity={body:new Group(),selectFloor:floor=>floors.push(floor),animate(){}};
@@ -15,7 +15,7 @@ function chase(){
     visibleTarget:()=>true,
     move(x,z,y,dx,dz){return {x:x+dx,z:z+dz,y:yAt(z+dz)};},
   };
-  const horror=createHorror(world,entity,{play:(event,source,floor)=>sounds.push({event,source,floor})},{},()=>.18);
+  const horror=createHorror(world,entity,{play:(event,source,floor)=>sounds.push({event,source,floor})},{},random);
   const player={x:0,z:0,y:0,yaw:Math.PI};
   function walk(phase,seconds,speed=2.85){
     for(let i=0;i<seconds*10;i++){
@@ -33,6 +33,19 @@ test('первая глава оставляет игроку время осв�
   assert.equal(entity.body.visible,false);
   assert.equal(horror.state,'quiet');
   assert.ok(sounds.length>=1);
+});
+
+test('аномальный хлопок слышен у выбранной двери и только при её срабатывании',()=>{
+  const door={x:2,y:1.36,z:44,floor:3,type:'door'};
+  for(const result of [door,null]){
+    const {world,sounds,walk}=chase(()=>.57);
+    world.anomaly=kind=>{
+      assert.equal(kind,'door');
+      return result;
+    };
+    walk(3,15.2);
+    assert.deepEqual(sounds,result?[{event:'door',source:door,floor:3}]:[]);
+  }
 });
 
 test('во время охоты сущность проходит на следующий этаж без смены позиции скачком',()=>{
@@ -124,6 +137,45 @@ test('сценарная погоня начинается только с до�
   assert.ok(start.distanceTo(player)>5);
   assert.equal(horror.forcePursuit(player),true);
   assert.deepEqual(entity.body.position,start);
+});
+
+test('патруль проверяет шум за закрытой дверью и открывает её только у порога',()=>{
+  const {horror,entity,world,player,sounds}=chase();
+  const door={x:0,y:1.36,z:2.5,floor:3,type:'door',room:'302',normal:{x:0,z:-1}};
+  world.targets.push(door);
+  let open=false;
+  world.roomAt=p=>p.z<door.z?'302':undefined;
+  world.visibleTarget=()=>false;
+  const move=world.move;
+  world.move=(x,z,y,dx,dz,onDoor)=>{
+    if(z>=door.z && z+dz<door.z && (!open || Math.abs(x+dx)>.4)){
+      if(onDoor && Math.abs(x+dx)<=.4){open=true;onDoor(door);}
+      return {x,y,z};
+    }
+    return move(x,z,y,dx,dz);
+  };
+  for(let i=0;i<400 && horror.state==='quiet';i++)horror.update(.1,player,{phase:3});
+  assert.equal(horror.state,'patrol');
+  entity.body.position.set(2,0,5);
+  horror.update(.1,player,{phase:3,moving:true,running:true});
+  assert.equal(horror.state,'investigate');
+  assert.equal(open,false);
+  for(let i=0;i<40 && !open;i++)horror.update(.1,player,{phase:3});
+  assert.ok(open);
+  assert.ok(Math.abs(entity.body.position.z-door.z)<.25);
+  assert.equal(sounds.filter(s=>s.event==='door' && s.source===door).length,1);
+  for(let i=0;i<30 && horror.state==='investigate';i++)horror.update(.1,player,{phase:3});
+  assert.equal(horror.state,'search');
+  assert.ok(entity.body.position.distanceTo(player)<.1);
+});
+
+test('тихие шаги этажом выше не поддерживают погоню сквозь перекрытие',()=>{
+  const {horror,player,entity}=chase();
+  assert.ok(horror.forcePursuit(player));
+  player.y=3.6;
+  for(let i=0;i<60;i++)horror.update(.1,player,{phase:3,moving:true,crouch:true});
+  assert.equal(horror.state,'search');
+  assert.equal(entity.body.position.y,0);
 });
 
 test('вход в укрытие проверяется по линии зрения в момент взаимодействия',()=>{

@@ -13,6 +13,7 @@ export function createScanner(saved) {
   sync(saved);
   return {
     sync,
+    get samples(){return samples;},
     get complete(){return samples===2;},
     get scanning(){return !this.complete && time>=walkTime;},
     get label(){

@@ -106,7 +106,7 @@ function surface(kind) {
     }
   });
   const roughness={wood:.57,vinyl:.49,plaster:.91,stairTread:.73};
-  const relief={plaster:.0009,vinyl:.002,tile:.0032,ceiling:.0038,stairWall:.0008,stairTread:.0025};
+  const relief={plaster:.00061,vinyl:.002,tile:.0032,ceiling:.0038,stairWall:.0008,stairTread:.0025};
   const mat = new THREE.MeshStandardMaterial({
     map,roughness:panels?1:roughness[kind]??.84,roughnessMap:panels?.finish??null,
     bumpMap:panels?.finish??map,bumpScale:relief[kind]??.004,
@@ -184,11 +184,21 @@ function glazing(exterior){
         float track=1.-smoothstep(edge*.14,edge*.87+.048,abs(streamX));
         float streak=track*smoothstep(.45,.88,streamY)*(1.-smoothstep(.93,.99,streamY));
         float bead=track*(1.-smoothstep(.018,.064,abs(streamY-.92)));
-        float wet=(streak*.56+bead*.71)*step(.44,seed);
+        // Condensation clings to the pane between faster rivulets. Use the
+        // continuous coordinate for derivatives to avoid seams at cell edges.
+        vec2 droplet=vec2(paneX*.68,paneY*21.);
+        float fogSeed=fract(sin(dot(floor(droplet),vec2(31.3,17.91)))*13652.34);
+        vec2 center=vec2(.24+.54*fogSeed,.28+.44*fract(fogSeed*13.));
+        vec2 offset=(fract(droplet)-center)*vec2(1.45,1.);
+        float aa=fwidth(droplet.y)+fwidth(droplet.x);
+        float edgeDrop=length(offset)-.049-.123*fogSeed;
+        float speck=(1.-smoothstep(-.02,.04+aa*.39,edgeDrop))*(1.-smoothstep(.17,.55,aa));
+        float wet=(streak*.56+bead*.71)*step(.44,seed)+speck*.63;
         diffuseColor.a=clamp(diffuseColor.a+wet*(.21+stormFlash*.2),0.,.66);
         roughnessFactor=mix(roughnessFactor,.24,wet);
-        normal=normalize(normal+vec3(streamX*wet*1.14,bead*.025,0.));
-        totalEmissiveRadiance+=vec3(.11,.18,.27)*wet*(.12+stormFlash*.9);
+        normal=normalize(normal+vec3(streamX*wet*.68+offset.x*speck,bead*.025+speck*offset.y,0.));
+        float glint=speck*smoothstep(-.12,.12,offset.y);
+        totalEmissiveRadiance+=vec3(.11,.18,.27)*(wet+glint*2.)*(.13+stormFlash*.9);
       ` : ''}
       `);
   };
@@ -285,6 +295,18 @@ export function palette(){
     exitSteel:solid(0xa6a7a0,.74,.15),
     doors3:m.wood.clone(), doors5:m.wood.clone()
   });
+  const brushed=canvasTexture(128,(ctx,n)=>{
+    ctx.fillStyle='rgb(128,217,0)';
+    ctx.fillRect(0,0,n,n);
+    for(let i=0;i<1200;i++){
+      ctx.fillStyle=i%3?'rgba(130,250,0,.4)':'rgba(126,127,0,.5)';
+      ctx.fillRect((i*37.27)%n,(i*15.37)%n,7+(i*5.7)%48,.55);
+    }
+  },THREE.NoColorSpace);
+  for(const key of ['metal','stairRail','stairNosing']){
+    m[key].roughnessMap=brushed;
+    m[key].roughness+=.064;
+  }
   m.exitSteel.map=canvasTexture(256,(ctx,n)=>{
     ctx.fillStyle='#a7a9a0';ctx.fillRect(0,0,n,n);
     for(let i=0;i<5000;i++){

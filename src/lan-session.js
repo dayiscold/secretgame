@@ -138,6 +138,7 @@ export function createLanSession(connection,world,ui){
       choose:(record,callback)=>route('choose',record,callback),
       code:(record,callback)=>route('code',record,callback),
       glimpse:ui.glimpse,
+      ambush:ui.ambush,
       shock(floor){if(actor)emit('shock',{floor},actor);else ui.shock?.(floor);},
       spatial:(event,point,floor,variant)=>emit('sound',{event,point,floor,variant}),
       caught(recipient,face,reason){

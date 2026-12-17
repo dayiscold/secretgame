@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createLanHandler } from './lan-server.mjs';
+import { isPublicFile } from './public-files.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 const types = {
@@ -20,7 +21,6 @@ const types = {
   '.txt': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml',
 };
-const publicFile = /^(index\.html|style\.css|src\/[\w./-]+\.js|assets\/[\w./-]+|vendor\/three\.(module|core)\.js)$/;
 const handleLan = createLanHandler();
 const server = createServer(async (req, res) => {
   try {
@@ -34,7 +34,7 @@ const server = createServer(async (req, res) => {
       return;
     }
     const path = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
-    if (!publicFile.test(path) || path.includes('..')) {
+    if (!isPublicFile(path)) {
       res.writeHead(404).end();
       return;
     }
