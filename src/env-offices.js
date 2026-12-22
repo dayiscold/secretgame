@@ -1,5 +1,5 @@
 import {
-  bench, chairCover, copier, deskScreen, fileLockers, lowCabinet, openBookcase, paperStack, serverRack, storageCarton, workstationDetails,
+  bench, copier, deskScreen, fileLockers, lowCabinet, openBookcase, paperStack, serverRack, storageCarton, workstationDetails,
 } from './office-details.js';
 
 const archiveRooms=new Set(['301','302','304','403','500','505']);
@@ -7,7 +7,7 @@ const dispatchRooms=new Set(['306','309','414','415','500','509','510']);
 const supplyRooms=new Set(['304','401','407','409','412']);
 
 // Furnishings are composed in metres and batched with the building shell.
-export function furnish({box,bounds,rod,point,shade,movable,room,floor,x,z,side,index,satellite=false}) {
+export function furnish({box,bounds,rod,point,shade,movable,chair,room,floor,x,z,side,index,satellite=false}) {
   const oak=['312','313','500','510'].includes(room);
   const top=oak?'wood':'white';
   let seat=0;
@@ -57,28 +57,17 @@ export function furnish({box,bounds,rod,point,shade,movable,room,floor,x,z,side,
     const chairX=primary && room==='403' ? cx-.95 : cx;
     const chairZ=cz-(.92+.085*(order%4))*face;
     shade(chairX,chairZ,.98,1.10);
-    box(chairX,.462,chairZ,.475,.05,.444,'frame');
-    box(chairX,.501,chairZ+.02*face,.45,.066,.401,'fabric');
-    rod(chairX-.185,.501,chairZ+.21*face,chairX+.185,.501,chairZ+.21*face,.033,'fabric');
-    box(chairX,.813,chairZ-.221*face,.408,.386,.044,'black');
-    box(chairX,.86,chairZ-.195*face,.411,.295,.052,'fabric');
-    box(chairX,.658,chairZ-.175*face,.392,.098,.074,'fabric');
-    rod(chairX-.178,1.004,chairZ-.20*face,chairX+.178,1.004,chairZ-.20*face,.031,'fabric');
-    rod(chairX,.43,chairZ-.11*face,chairX,.71,chairZ-.255*face,.031,'frame');
+    chair(chairX,chairZ,face,order);
     rod(chairX,.135,chairZ,chairX,.352,chairZ,.044,'black');
     rod(chairX,.349,chairZ,chairX,.45,chairZ,.025,'metal');
     for(let i=0;i<5;i++){
       const a=i*Math.PI*2/5, lx=chairX+.28*Math.sin(a),lz=chairZ+.28*Math.cos(a);
-      rod(chairX,.17,chairZ,lx,.089,lz,.022,'black');
-      rod(lx-.028,.046,lz,lx+.028,.046,lz,.038,'black');
+      rod(chairX,.158,chairZ,lx,.092,lz,.022,'black');
+      rod(lx,.092,lz,lx,.044,lz,.014,'frame');
+      const dx=.029*Math.cos(a+.46),dz=-.029*Math.sin(a+.46);
+      rod(lx-dx,.036,lz-dz,lx+dx,.036,lz+dz,.036,'black');
+      shade(lx,lz,.19,.17);
     }
-    box(chairX,.447,chairZ,.548,.032,.056,'black');
-    for(const side of [-1,1]){
-      box(chairX+side*.26,.56,chairZ,.028,.21,.045,'black');
-      box(chairX+side*.26,.67,chairZ,.061,.036,.24,'black');
-      rod(chairX+side*.193,.625,chairZ-.162*face,chairX+side*.182,.994,chairZ-.203*face,.025,'fabric');
-    }
-    if(order%4===0)chairCover(box,rod,chairX,chairZ,face,order%8===0?'binderBlue':'binderWine');
     box(cx+.69,.32,cz,.48,.61,.66,finish);
     const hasDrawer=task==='drawer' || task==='deskDrawer';
     for(let i=0;i<(hasDrawer?2:3);i++){

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { usesDirectRendering } from './graphics.js';
+import { floorReflection } from './floor-reflection.js';
 
 export function lightProbe(renderer, scene) {
   if(!renderer.extensions.has('EXT_color_buffer_float'))return;
@@ -99,7 +100,7 @@ function createBloom(renderer,screen,geometry){
   };
 }
 
-export function createOfficeRenderer(renderer,scene,camera){
+export function createOfficeRenderer(renderer,scene,camera,{polishedFloors=true}={}){
   const torch=camera.children.find(entry=>entry.isSpotLight);
   const hdr=renderer.extensions.has('EXT_color_buffer_float');
   const gl=renderer.getContext();
@@ -122,6 +123,9 @@ export function createOfficeRenderer(renderer,scene,camera){
       depth:{value:depthTarget?.depthTexture??null},
       inverseProjection:{value:camera.projectionMatrixInverse},
       projectionScale:{value:new THREE.Vector2()},
+      upInView:{value:new THREE.Vector3()},
+      cameraHeight:{value:0},
+      polishFloor:{value:false},
       resolution:{value:size},
       occlusion:{value:0},
       beam:{value:false},
@@ -143,6 +147,7 @@ export function createOfficeRenderer(renderer,scene,camera){
       uniform vec3 beamAxis;
       uniform bool tape;
       uniform float tapeFrame;
+      ${floorReflection}
 
       float hash(vec2 p){
         vec3 q=fract(vec3(p.xyx)*.1031);
@@ -203,29 +208,39 @@ export function createOfficeRenderer(renderer,scene,camera){
           vec3 center=viewPoint(uvScreen,z);
           vec3 dx=dFdx(center),dy=dFdy(center);
           vec3 normal=normalize(cross(dx,dy)+vec3(0.,0.,1e-8));
-          if(z<.998 && center.z>-24.){
+          if(polishFloor && dot(normal,upInView)>.90)color=reflectedRoom(center,color);
+          if(z<.999 && center.z>-24.){
             float ambient=0.;
-            float radius=.52;
+            float radius=.64;
             vec2 stride=projectionScale*radius/max(-center.z,.35)*.5;
             stride=min(stride,vec2(64.)/resolution);
-            for(int sampleIndex=0;sampleIndex<8;sampleIndex++){
-              float angle=float(sampleIndex)*2.399963;
-              float scale=(float(sampleIndex)+.75)/8.;
+            // Stagger the samples in a small repeatable pattern rather than
+            // drawing identical dark spokes on every visible edge.
+            float rotation=1.6*hash(floor(gl_FragCoord.xy));
+            const int count=16;
+            for(int sampleIndex=0;sampleIndex<count;sampleIndex++){
+              float angle=float(sampleIndex)*2.399963+rotation;
+              float scale=(float(sampleIndex)+.75)/float(count);
+              scale=.034+.966*scale*scale;
               vec2 probe=uvScreen+stride*vec2(cos(angle),sin(angle))*scale;
               float sampleDepth=texture2D(depth,probe).r;
               vec3 delta=viewPoint(probe,sampleDepth)-center;
               float d=length(delta);
               float facing=dot(delta,normal)/max(d,.001);
-              float contact=smoothstep(.04,.64,facing)*(1.-smoothstep(.06,radius,d));
+              float contact=smoothstep(.075,.72,facing)*(1.-smoothstep(.064,radius,d))*smoothstep(.002,.012,d);
               ambient+=contact;
             }
             float continuous=1.-smoothstep(.08,.27,max(length(dx),length(dy)));
-            color*=1.-occlusion*continuous*min(ambient*.43,1.);
+            color*=1.-occlusion*continuous*min(ambient*.21,1.);
           }
           if(beam && center.z<-.6){
             color+=vec3(.017,.015,.011)*flashlightScatter(center);
           }
-          color+=texture2D(bloom,uvScreen).rgb*.20;
+          color+=texture2D(bloom,uvScreen).rgb*.24;
+          // Cool skylight in the blacks, neutral white point under a lamp.
+          float shadow=1.-smoothstep(.0,.125,luma(color));
+          color*=mix(vec3(1.02,1.01,.985),vec3(.88,1.035,1.14),shadow);
+          color+=vec3(.00016,.00032,.00039)*shadow;
         }
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
@@ -256,6 +271,13 @@ export function createOfficeRenderer(renderer,scene,camera){
       return;
     }
     renderer.getDrawingBufferSize(size);
+    const reflect=withDepth && quality==='high' && polishedFloors;
+    if(withDepth && depthTarget.texture.generateMipmaps!==reflect){
+      depthTarget.dispose();
+      depthTarget.texture.generateMipmaps=reflect;
+      depthTarget.texture.minFilter=reflect?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
+    }
+    material.uniforms.polishFloor.value=reflect;
     if(target.width!==size.x || target.height!==size.y)target.setSize(size.x,size.y);
     if(withDepth)material.uniforms.projectionScale.value.set(camera.projectionMatrix.elements[0],camera.projectionMatrix.elements[5]);
     material.uniforms.image.value=target.texture;
@@ -266,6 +288,10 @@ export function createOfficeRenderer(renderer,scene,camera){
     material.uniforms.tapeFrame.value=Math.floor(age*12)%1536;
     renderer.setRenderTarget(target);
     renderer.render(scene,camera);
+    if(reflect){
+      material.uniforms.upInView.value.set(0,1,0).transformDirection(camera.matrixWorldInverse);
+      material.uniforms.cameraHeight.value=camera.matrixWorld.elements[13];
+    }
     if(withDepth)material.uniforms.bloom.value=bloom(target);
     renderer.setRenderTarget(null);
     renderer.render(post,screen);

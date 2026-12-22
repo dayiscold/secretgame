@@ -103,6 +103,29 @@ test('маршрут на плане проходим к дверям, на ле
   route(3,world.spawn,'321','323',true,{altered:true});
 });
 
+test('мебель 505 видна в кабинете и через открытую дверь, закрытую комнату можно пропустить',t=>{
+  const scene=new THREE.Scene(),world=makeWorld(t,scene);
+  const door=toggleAll(world,false).find(d=>d.room==='505');
+  const hall=world.liftTo(world.spawn,5);
+  const room={...world.menuView.from,y:floorHeight*2};
+  assert.equal(world.roomAt(room),'505');
+  function count(p){
+    world.update(1,p,true,'high');
+    let visible=0;
+    scene.traverseVisible(obj=>{
+      if(obj.isInstancedMesh && obj.instanceMatrix.usage===THREE.DynamicDrawUsage)visible+=obj.count;
+    });
+    return visible;
+  }
+  const closed=count(hall);
+  assert.ok(count(room)>closed);
+  assert.equal(count(hall),closed);
+  door.activate();
+  assert.ok(count(hall)>closed);
+  door.activate();count(hall);
+  assert.equal(count(hall),closed);
+});
+
 test('звук дверной аномалии привязан к изменившейся двери на этаже игрока', t=>{
   const world=makeWorld(t);
   const player=world.liftTo(world.spawn,5);

@@ -14,14 +14,14 @@ import { createLanSession } from './lan-session.js';
 import { createLanAvatars } from './lan-avatars.js';
 import { createScareVisual } from './scare-visual.js';
 import { createFloorMonsters } from './monsters.js';
-import { graphicsPresets, graphicsQuality, usesDirectRendering, renderPixelRatio } from './graphics.js';
+import { graphicsPresets, initialQuality, usesDirectRendering, renderPixelRatio } from './graphics.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view');
 const saveKey = 'after-shift.save.v1';
 const settings = read('after-shift.options');
-let quality=graphicsQuality(settings?.quality);
-let tapeLook=settings?.tapeLook!==false;
+let quality=initialQuality(settings?.quality,navigator);
+let tapeLook=settings?.tapeLook===true;
 let showRoute=settings?.showRoute===true;
 let renderer;
 try { renderer = new THREE.WebGLRenderer({canvas, powerPreference:quality==='integrated'?'default':'high-performance'}); }
@@ -33,7 +33,7 @@ const scene = new THREE.Scene();
 if(quality!=='integrated')lightProbe(renderer,scene);
 let officeEnvironment=scene.environment;
 scene.background=new THREE.Color(0x090d11);
-scene.fog=new THREE.FogExp2(0x090d11,.037);
+scene.fog=new THREE.FogExp2(0x101b23,.043);
 const camera = new THREE.PerspectiveCamera(68,1,.05,95);
 camera.rotation.order = 'YXZ';
 scene.add(camera);

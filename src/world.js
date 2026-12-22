@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import {palette,plaque} from './env-materials.js';
 import {furnish} from './env-offices.js';
+import {chairParts} from './chairs.js';
 import {floors} from './layout.js';
 import {furnishExtras} from './office-extras.js';
 import {furnishService} from './office-details.js';
 import {campaignProps} from './campaign-props.js';
 import {createIndirectLight} from './indirect-light.js';
+import {floorContact} from './floor-contact.js';
 import {drawFloorMap} from './floor-map.js';
 import {floorColors,addLandmarks} from './landmarks.js';
 
 const H=3.6, R=.245;
 const directions={N:[0,-1],E:[1,0],S:[0,1],W:[-1,0]};
 const reserveRooms=new Set(['401','413','414','415','500','506','509','510','517']);
+const glazedDoors=new Set(['301','302','303','313']);
 const names={301:'АРХИВ',302:'АРХИВ',306:'ДЕЖУРНЫЙ',401:'ЭЛЕКТРОЩИТОВАЯ',403:'БЮРО ПРОПУСКОВ',409:'СЛУЖБА ЭКСПЛУАТАЦИИ',500:'ОПЕРАТОРСКАЯ',505:'ДЕЛОПРОИЗВОДСТВО',510:'УЧЁТНЫЕ КАРТЫ'};
 const floorAt=y=>3+THREE.MathUtils.clamp(Math.round(y/H),0,2);
 const edges=p=>p.map((a,i)=>[a,p[(i+1)%p.length]]);
@@ -72,7 +75,11 @@ export function buildWorld(scene) {
   for(const [k,c] of Object.entries({binderGreen:0x5b7467,binderWine:0x864949,binderBlue:0x535679,binderGrey:0x5c6060,archiveViolet:0x574767}))
     m[k]=new THREE.MeshStandardMaterial({color:c,roughness:.65});
   const cube=new THREE.BoxGeometry(1,1,1);
+  const chairGeometry=chairParts();
   const cylinder=new THREE.CylinderGeometry(1,1,1,8);
+  const lever=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+    [0,0,.033],[0,0,.071],[-.013,.002,.091],[-.065,.001,.097],[-.12,-.004,.095],[-.145,-.005,.082]
+  ].map(p=>new THREE.Vector3(...p))),14,.011,10,false);
   const opticalRing=new THREE.TorusGeometry(.098,.011,6,36);
   m.signal=new THREE.MeshStandardMaterial({emissive:0x28ff86,emissiveIntensity:2.2,color:0x38413f});
   const gridLights=[];
@@ -80,11 +87,12 @@ export function buildWorld(scene) {
   const floorGroups=[], targets=[], doors=[], props=[], transientProps=[], scenery=[], obstacles=[[],[],[]], lamps=[], emergencyLights=[], batches=new Map();
   const detailGroups=new Map(), sectorsByFloor=[[],[],[]];
   const partitionGroups=[[],[],[]];
+  const furnitureBatches=[[],[],[]],roomVisibility=[new Set(),new Set(),new Set()];
   const collision=[spatial(),spatial(),spatial()],walk=[spatial(),spatial(),spatial()];
   let menuView, reroute, campaignPhase;
   const plane=new THREE.PlaneGeometry(1,1);
   const transform=new THREE.Object3D(), up=new THREE.Vector3(0,1,0);
-  let currentFloor=3,group,base=0,time=0,disturbance=0,roomX=null,roomZ=0;
+  let currentFloor=3,group,base=0,time=0,disturbance=0,roomX=null,roomZ=0,furnitureRoom=null;
   let lightingDue=0, lastLightingFloor=-1, lastLightingMask=-1, lastLightingPower, lastLightingQuality;
   const push=(geometry,key,lamp)=>{
     transform.updateMatrix();
@@ -94,12 +102,17 @@ export function buildWorld(scene) {
       const node=new THREE.Group();
       node.matrixAutoUpdate=false;
       group.add(node);
-      detailGroups.set(detailKey,{node,x:roomX,z:roomZ,floor:currentFloor});
+      detailGroups.set(detailKey,{node,x:roomX,z:roomZ,floor:currentFloor,room:furnitureRoom});
     }
-    const tag=currentFloor+'/'+key+'/'+geometry.id+(detail?'/'+detailKey:'');
+    const tag=currentFloor+'/'+key+'/'+geometry.id+(detail?'/'+detailKey:furnitureRoom?'/furniture':'');
     if(!batches.has(tag))batches.set(tag,{geometry,material:m[key],parent:detailGroups.get(detailKey)?.node??group,
       items:[],detail,floor:currentFloor});
     const batch=batches.get(tag);
+    if(furnitureRoom && !detail){
+      batch.spans??=[];
+      if(batch.spans.at(-1)?.room!==furnitureRoom)batch.spans.push({room:furnitureRoom,start:batch.items.length,count:0});
+      batch.spans.at(-1).count++;
+    }
     if(lamp){
       batch.tubes??=[];
       batch.tubes.push({lamp,index:batch.items.length});
@@ -109,6 +122,15 @@ export function buildWorld(scene) {
   const shade=(x,z,w,d)=>{
     transform.rotation.set(-Math.PI/2,0,0);transform.position.set(x,.004,z);transform.scale.set(w,d,1);push(plane,'shadow');
   };
+  function chair(x,z,face,index,angle=0,sw=1,sd=1){
+    const swivel=Math.sin(index*14.37+x*.83)*.38;
+    transform.position.set(x,0,z);
+    transform.rotation.set(0,angle+(face<0?Math.PI:0)+swivel,0);
+    transform.scale.set(sw,1,sd);
+    push(chairGeometry.frame,'black');
+    push(chairGeometry.cushion,'fabric');
+    if(index%4===0)push(chairGeometry.coat,index%8===0?'binderBlue':'binderWine');
+  }
   function movable(x,y,z,parts,travel,angle=0,orient=0,persist=true) {
     const node=new THREE.Group(); group.add(node);
     for(const [px,py,pz,w,h,d,key] of parts){
@@ -222,12 +244,13 @@ export function buildWorld(scene) {
     const pivot=new THREE.Group(), anchor=new THREE.Group();
     anchor.position.set(x,0,z);anchor.rotation.y=angle;group.add(anchor);pivot.position.x=-.61;anchor.add(pivot);
     const fittings=[];
-    const add=(cx,cy,cz,w,h,d,key)=>{
-      const mesh=new THREE.Mesh(cube,m[key]);mesh.position.set(cx,cy,cz);mesh.scale.set(w,h,d);
+    const add=(cx,cy,cz,w,h,d,key,geometry=cube)=>{
+      const mesh=new THREE.Mesh(geometry,m[key]);mesh.position.set(cx,cy,cz);mesh.scale.set(w,h,d);
       mesh.castShadow=mesh.receiveShadow=true;pivot.add(mesh);
-      if(w<.7 && h<1.3 && w*h<.14)fittings.push(mesh);
+      if(geometry!==cube || w<.7 && h<1.3 && w*h<.14)fittings.push(mesh);
+      return mesh;
     };
-    if(['301','302','303','313'].includes(label)){
+    if(glazedDoors.has(label)){
       add(.61,1.15,0,1.17,1.91,.033,'glass');
       for(const dx of [.035,1.18])add(dx,1.075,0,.068,2.15,.068,'metal');
       for(const y of [.10,.94,2.1])add(.61,y,0,1.17,y===.1?.2:.07,.066,'metal');
@@ -236,9 +259,24 @@ export function buildWorld(scene) {
       add(.61,1.075,0,1.20,2.15,.058,'plaster');
       add(.91,.99,0,.12,.19,.075,'metal');
     }else add(.61,1.075,0,1.20,2.15,.058,currentFloor===5?'doors5':'doors3');
-    add(1.05,1.01,0,.065,.185,.092,'metal');
-    for(const s of [-1,1])add(.996,1.04,s*.074,.15,.029,.035,'metal');
-    for(const t of [-.65,.65])box(x+nz*t,1.11,z-nx*t,.077,2.22,.21,'frame',angle);
+    // Both sides of the mortise lock turn with the leaf. The strike, stops
+    // and barrel hinges remain on the jamb.
+    add(1.106,1.018,0,.063,.193,.079,'metal');
+    add(1.106,1.056,0,.026,.097,.026,'frame',cylinder).rotation.x=Math.PI/2;
+    add(1.106,.974,0,.015,.089,.015,'trim',cylinder).rotation.x=Math.PI/2;
+    add(1.106,.97,0,.004,.09,.019,'black');
+    for(const s of [-1,1])add(1.106,1.056,0,1,1,s,'metal',lever);
+    for(const y of [.29,1.18,1.91]){
+      const ax=x-nz*.606+nx*.036, az=z+nx*.606+nz*.036;
+      rod(ax,y-.052,az,ax,y+.052,az,.014,'metal');
+      rod(ax,y-.007,az,ax,y+.007,az,.015,'frame');
+    }
+    for(const t of [-.65,.65]){
+      box(x+nz*t,1.11,z-nx*t,.077,2.22,.21,'frame',angle);
+      box(x+nz*t,1.11,z-nx*t,.042,2.22,.218,'trim',angle);
+      box(x+nz*t,.116,z-nx*t,.081,.224,.219,'metal',angle);
+    }
+    box(x,.005,z,1.24,.009,.087,'metal',angle);
     box(x,2.21,z,1.37,.085,.21,'frame',angle);box(x,2.69,z,1.37,.87,.145,'plaster',angle);
     const collider=bounds(x,z,1.28,.13,true,angle);
     const d={anchor,pivot,fittings,labels:[],angle:0,open:false,side:1,collider,x,z,floor:currentFloor,secondary:room.secondaryEntrance===true};
@@ -465,10 +503,11 @@ export function buildWorld(scene) {
       }});
     };
     const rotated=(u,y,v,w,h,d,k)=>{const p=local(u,v);box(p.x,y,p.z,w*sw,h,d*sd,k,angle);};
-    roomX=x;roomZ=z;
+    roomX=x;roomZ=z;furnitureRoom=room.id;
     furnish({
       room:room.label||room.id,floor:currentFloor,x:0,z:0,side:1,index,
       box:rotated,point:furniturePoint,
+      chair:(u,v,face,order)=>{const p=local(u,v);chair(p.x,p.z,face,order,angle,sw,sd);},
       bounds:(u,v,w,d)=>{const p=local(u,v);return bounds(p.x,p.z,w*sw,d*sd,false,angle);},
       rod:(u,y,v,u2,y2,v2,r,k)=>{const a=local(u,v),b=local(u2,v2);rod(a.x,y,a.z,b.x,y2,b.z,r*Math.min(sw,sd),k);},
       shade:(u,v,w,d)=>{const p=local(u,v);shade(p.x,p.z,nx?d*sd:w*sw,nx?w*sw:d*sd);},
@@ -542,14 +581,17 @@ export function buildWorld(scene) {
       if(Math.hypot(cx-doorX,cz-doorZ)<3.15)continue;
       if(![-1.85,0,1.85].every(a=>[-1.75,0,1.75].every(b=>inside(room.poly,cx+a,cz+b))))continue;
       roomX=cx;roomZ=cz;
-      furnish({box,bounds,rod,shade,room:room.id,floor:currentFloor,x:cx,z:cz,side:bay%2?-1:1,index:bay,satellite:true});
+      furnish({box,bounds,rod,shade,chair,room:room.id,floor:currentFloor,x:cx,z:cz,side:bay%2?-1:1,index:bay,satellite:true});
+      roomX=null;
       if(bay++%2===0){
+        furnitureRoom=null;
         const lamp=fixture(cx,cz);
+        furnitureRoom=room.id;
         lamp.room=room.id;
         roomLights.push(lamp);
       }
     }
-    roomX=null;
+    roomX=null;furnitureRoom=null;
   }
   function buildCampaignProp(room,dx,dz,ox,oz,configuration=campaignProps[room.id]){
     const [type,label,caption,device]=configuration;
@@ -803,11 +845,17 @@ export function buildWorld(scene) {
     mesh.receiveShadow=true;mesh.castShadow=material!==m.glass && material!==m.window && material!==m.shadow;
     return mesh;
   }
-  for(const {geometry,material,parent,items,detail,tubes,floor} of batches.values()){
+  for(const {geometry,material,parent,items,detail,tubes,floor,spans} of batches.values()){
     const tubeByIndex=new Map((tubes??[]).map(({lamp,index})=>[index,lamp]));
     const instances=items.map((matrix,index)=>({matrix,lamp:tubeByIndex.get(index)}));
     const full=instanceMesh(geometry,material,instances);
     full.computeBoundingSphere();parent.add(full);
+    if(spans){
+      const matrices=full.instanceMatrix;
+      matrices.setUsage(THREE.DynamicDrawUsage);
+      furnitureBatches[floor-3].push({full,spans,source:matrices.array.slice()});
+      continue;
+    }
     if(detail || material.transparent || items.length<218)continue;
     const sections=new Map();
     for(const item of instances){
@@ -839,9 +887,34 @@ export function buildWorld(scene) {
   batches.clear();
   const detailByFloor=[3,4,5].map(floor=>[...detailGroups.values()].filter(detail=>detail.floor===floor));
   detailGroups.clear();
+  // Keep the original bounds for frustum culling. Compact GPU instance ranges
+  // only when a door opens/closes or the camera enters a different room.
+  function showFurniture(index,room){
+    const next=new Set([room]);
+    if(room==='506-annex')next.add('506');
+    for(const door of doors){
+      if(door.floor===index+3 && (door.open || door.angle>.002 || glazedDoors.has(door.room))){
+        next.add(door.target.room);
+      }
+    }
+    const last=roomVisibility[index];
+    if(next.size===last.size && [...next].every(id=>last.has(id)))return;
+    roomVisibility[index]=next;
+    for(const {full,spans,source} of furnitureBatches[index]){
+      full.count=0;
+      for(const {room,start,count} of spans){
+        if(!next.has(room))continue;
+        full.instanceMatrix.array.set(source.subarray(start*16,(start+count)*16),full.count*16);
+        full.count+=count;
+      }
+      full.visible=full.count>0;
+      full.instanceMatrix.needsUpdate=true;
+    }
+  }
   const lampsByFloor=[3,4,5].map(floor=>lamps.filter(lamp=>lamp.floor===floor));
   const emergencyByFloor=[3,4,5].map(floor=>emergencyLights.filter(lamp=>lamp.floor===floor));
-  const indirectLight=createIndirectLight(m,floors,lamps,emergencyLights,inside,H,panes);
+  const contact=floorContact(scene);
+  const indirectLight=createIndirectLight(m,floors,lamps,emergencyLights,inside,H,panes,obstacles,contact.contacts);
   const hemi=new THREE.HemisphereLight(0xc0cddb,0x584b42,.22);scene.add(hemi);
   const lights=Array.from({length:5},()=>{
     const light=new THREE.PointLight(0xd8dec7,0,12,2);scene.add(light);return light;
@@ -964,6 +1037,8 @@ export function buildWorld(scene) {
     time+=dt; disturbance=Math.max(0,disturbance-dt);
     const p=player?.position||player||{x:0,y:0,z:0};
     const y=p.y||0, floor=floorAt(y);
+    const room=roomAt(p), inOffice=Boolean(room);
+    contact.update(p);
     const integrated=quality==='integrated';
     const detailDistance=integrated?5.4:quality==='low'?8:quality==='high'?21:13;
     const nearStair=floors[floor].stairs.some(s=>Math.abs(p.x-s.x)<(integrated?3.7:6) &&
@@ -974,9 +1049,10 @@ export function buildWorld(scene) {
       floorGroups[i].visible=visible;
       if(!visible)continue;
       activeFloors|=1<<i;
+      showFurniture(i,i===floor-3?room:null);
       for(const detail of detailByFloor[i]){
         const range=detailDistance+(integrated && detail.node.visible ? .65 : 0);
-        detail.node.visible=(detail.x-p.x)**2+(detail.z-p.z)**2<range*range;
+        detail.node.visible=roomVisibility[i].has(detail.room) && (detail.x-p.x)**2+(detail.z-p.z)**2<range*range;
       }
       for(const {full,local} of partitionGroups[i]){
         full.visible=!integrated;local.visible=integrated;
@@ -997,7 +1073,7 @@ export function buildWorld(scene) {
       if(floorGroups[d.floor-3].visible){
         const distance=(d.x-p.x)**2+(d.z-p.z)**2;
         d.anchor.visible=!integrated || distance<34*34;
-        for(const piece of d.fittings)piece.visible=!integrated || distance<8*8;
+        for(const piece of d.fittings)piece.visible=distance<(integrated?8*8:15*15);
         for(const label of d.labels)label.visible=!d.unmarked && (!integrated || distance<14*14);
       }
       // Do not crush the player when a closing leaf crosses the doorway.
@@ -1021,7 +1097,6 @@ export function buildWorld(scene) {
         obj.apply(obj.amount);
       }
     }
-    const room=roomAt(p), inOffice=Boolean(room);
     const inspection=campaignPhase?.inspection===true;
     const locallyPowered=(inspection && room==='403') || power && (!campaignPhase?.reserve || !room || reserveRooms.has(room));
     // The integrated preset omits the environment probe, so retain a little more diffuse fill.
@@ -1058,7 +1133,7 @@ export function buildWorld(scene) {
         showTube(lamp,brightness);
         if(brightness>0)addLight(lamp,(lamp.hall?13:24)*brightness,lamp.hall?7.3:9);
       }
-      for(const source of emergencyByFloor[i])addLight(source,(power?1.2:5.5)*(1-.68*impact),6.8);
+      for(const source of emergencyByFloor[i])addLight(source,(power?1.05:4.2)*(1-.68*impact),6.8);
     }
     indirectLight(activeFloors,power);
     m.beacon.emissiveIntensity=power?.63:3.1;
@@ -1085,7 +1160,7 @@ export function buildWorld(scene) {
       const {source,intensity,range,distance}=entry;
       light.position.set(source.x,source.y,source.z);
       light.distance=range;
-      light.color.setHex(source.emergency?0xff4c27:source.hall?0xc2dedc:0xe9e5d5);
+      light.color.setHex(source.emergency?0xff5938:source.hall?0xc2dedc:0xe9e5d5);
       light.intensity=intensity*(1-THREE.MathUtils.smoothstep(distance,range-1.5,range));
       light.userData.haze=source.hall && !source.emergency;
       if(source===shadowSource){

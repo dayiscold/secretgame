@@ -52,3 +52,134 @@ dialog .check-option input {
   margin: 0;
   accent-color: #c9dfa7;
 }
+
+/* Episode switcher and the winter story */
+#menu{overflow:auto}
+#winter-link{
+  display:flex;align-items:center;gap:15px;margin-top:clamp(16px,3.8vh,38px);
+  width:min(366px,100%);padding:8px 17px 8px 8px;
+  border:1px solid #aebdcb59;border-radius:4px;
+  color:#e4e9e9;background:linear-gradient(100deg,#151f2bea,#131d25bd);
+  font:24px/1.1 Georgia,serif;text-decoration:none;
+}
+#winter-link:hover,#winter-link:focus-visible{background:#263545;border-color:#c3d6e5}
+#winter-link svg{width:74px;border-radius:2px;box-shadow:0 0 0 1px #91bde133}
+#winter-link small{display:block;color:#ffda99;text-transform:uppercase;font:10px/1.7 "Courier New",monospace;letter-spacing:.085em}
+#winter-link b{margin-left:auto;font:20px "Segoe UI",sans-serif}
+@media(max-height:700px){#menu header{min-height:44px;height:7vh}#menu footer{min-height:40px}#menu h1{font-size:min(11vw,13.4vh);margin:18px 0}.titleblock p{margin:12px 0}#winter-link{margin:14px 0}}
+@media(max-width:440px){#winter-link small{font-size:9px}#winter-link{font-size:20px;gap:10px;padding-right:10px}#winter-link svg{width:57px}}
+.winter{background:#090e13;color:#edeae3;--accent:#ffda99}
+.winter #menu{background:linear-gradient(90deg,#090f19f2 0%,#101924bf 28%,transparent 71%),linear-gradient(0deg,#060a10bc,transparent 23%);justify-content:space-between}
+.winter header a,.winter #menu a{color:#dbe4ed;text-decoration:none;font-size:14px}
+.winter header a:hover{color:var(--accent)}
+.winter .titleblock{max-width:min(65%,780px)}
+.winter .eyebrow,.winter h1 b{color:var(--accent)}
+.winter .eyebrow span{background-color:var(--accent)}
+.winter .titleblock p,.winter dialog p{color:#d2d7da;line-height:1.55}
+.winter h1{font-size:clamp(60px,min(9.7vw,15vh),150px);letter-spacing:-.06em;line-height:.89}
+.winter .primary{background:var(--accent);border-color:var(--accent);color:#241b0e}
+.winter button:not(.primary){background-color:#0f1926dd;border-color:#8e9ba8a6;color:#e3e7ed}
+.winter button:focus-visible{outline-color:var(--accent)}
+.winter footer{color:#c1cbd2}
+.winter dialog{background:#101820f5;border:1px solid #6f7a86;width:min(510px,93vw)}
+.winter dialog::backdrop{background:#04080ba8}
+.winter .vignette{background:radial-gradient(ellipse at center,transparent 42%,#06090f85 100%)}
+.winter .vignette.peephole{background:radial-gradient(circle at center,transparent 30vh,#211b1655 37vh,#0a0909ed 39vh,#060606 40vh)}
+.winter #hud{font:15px/1.43 "Segoe UI",sans-serif;text-shadow:0 1px 5px #000,0 1px 9px #000}
+.winter #location,.winter #objective,.winter #autosave,.winter #narration{position:absolute}
+.winter #location,.winter #autosave,.winter .hints{font:12px/1.45 "Courier New",monospace;letter-spacing:.08em;text-transform:uppercase}
+.winter #location{left:3%;top:4.5%}
+.winter #autosave{left:3%;bottom:4.5%;color:#e8e4d7}
+.winter #objective{right:3%;top:4%;max-width:min(385px,61%);padding:8px 14px;background:#0b0c12b8;border-right:2px solid #e8ca91;text-align:right}
+.winter #objective:empty,.winter .hints:empty,.winter #narration:empty{display:none}
+.winter #narration{width:max-content;max-width:min(85%,720px);bottom:12%;text-align:center;left:50%;transform:translateX(-50%);white-space:pre-line;font:clamp(18px,1.58vw,24px)/1.44 Georgia,serif;color:#fff4dc;background:#090c10c4;padding:7px 17px;box-shadow:0 0 23px #090c1077}
+.winter .hints{background:transparent;box-shadow:none;padding:0;right:3%;bottom:4.5%;letter-spacing:.025em}
+.winter #prompt{color:#fff3dd;max-width:90%;width:max-content}
+.winter #phone{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;background:#080b1099;pointer-events:auto}
+.winter #disc{width:min(43vh,70vw,370px);aspect-ratio:1;position:relative;border-radius:50%;border:5px solid #231e18;background:radial-gradient(circle,#d2c19f 25%,#594732 26%,#1e1a15 28%,#534438 32%,#211d19 41%,#191613 66%,#54483e 68%,#211c16 69%);box-shadow:0 5px 25px #000b}
+.winter #disc button{position:absolute;translate:-50% -50%;width:17%;aspect-ratio:1;padding:0;border-radius:50%;background:#cdbc9e;color:#29241c;border:3px solid #0a0908;box-shadow:inset 1px 3px 4px #0009;font:bold clamp(14px,3vh,24px) Georgia,serif}
+.winter #disc button:active{translate:-50% -46%;background:var(--accent)}
+.winter #disc small,.winter #number{position:absolute;top:53%;left:50%;translate:-50% -50%;color:#322a20;font:clamp(20px,4vh,36px) "Courier New",monospace;text-shadow:none;letter-spacing:.15em}
+.winter #disc small{top:45%;font:bold clamp(9px,1.5vh,14px) "Courier New",monospace;letter-spacing:0;color:#7a221a;white-space:nowrap}
+@media(max-width:720px){.winter .titleblock{max-width:100%}.winter #location{display:none}.winter #objective{max-width:94%}.winter #menu{background:#080d16a1}.winter h1{font-size:16vw}.winter #narration{font-size:16px}}
+.winter #bearing{
+  position:absolute;left:3%;top:max(9%,42px);display:grid;align-items:center;
+  grid-template-columns:32px auto;gap:2px 9px;padding:8px 12px;
+  background:#0b0c1299;font:14px "Courier New",monospace
+}
+#bearing span{grid-row:1/3;text-align:center;color:var(--accent);font:28px/32px "Segoe UI",sans-serif}
+#bearing b,#bearing small{grid-column:2}
+#bearing i{grid-column:1/3;height:3px;margin-top:5px;transform-origin:left}
+.night-overlay{position:absolute;inset:0;display:grid;place-items:center;background:#03070bc9;text-shadow:none}
+.night-overlay h2{margin:.35em 0;font:clamp(23px,4vh,36px)/1.08 Georgia,serif}
+.night-overlay small{font:600 12px/1.35 "Courier New",monospace;letter-spacing:.06em;text-transform:uppercase}
+.night-overlay p{margin:.75em 0}
+#atlas article{
+  width:min(94vw,130vh,1100px);display:grid;grid-template-columns:1.75fr 1fr;
+  background:#ded9be;color:#27342f;border:6px double #6f7666;box-shadow:0 12px 50px #0009
+}
+#atlas canvas{width:100%;align-self:center}
+#atlas section{padding:clamp(12px,2.4vw,36px);border-left:1px dashed #7e867a;font-size:clamp(13px,1.9vh,18px)}
+#atlas small{color:#134b72}
+#atlas strong{color:#a2392b}
+#atlas em{font-style:normal;color:#845413}
+#finds{border-block:1px solid #919682;padding:.65em 0}
+#terminal section{
+  width:min(94vw,560px);padding:clamp(12px,3.4vh,30px);color:#e7dfcd;
+  background:linear-gradient(115deg,#353c3d,#191e22);border:1px solid #878a80;
+  box-shadow:inset 0 0 0 5px #17191b,0 12px 48px #000a;border-radius:8px
+}
+#terminal small,#feedback{color:var(--accent)}
+#screen{
+  margin:.6em 0;padding:.85em .6em;border:3px inset #4f544f;border-radius:7px;
+  background:repeating-linear-gradient(#13251f 0 2px,#10201b 2px 4px);
+  color:#b3f6b6;text-shadow:0 0 8px #80fb934d;text-align:center;
+  font:clamp(12px,min(3.85vw,3vh),21px)/1.32 "Courier New",monospace;box-shadow:inset 0 0 22px #030604
+}
+#feedback{min-height:1.5em}
+#binding{margin:.55em 0;color:#d4dad9}
+@media(max-height:540px){
+  #terminal section,#atlas section{font-size:12px;padding:10px}
+  .night-overlay h2{font-size:18px}
+  .night-overlay p{margin:.3em 0}
+}
+@media(max-width:720px){
+  .winter #bearing{top:18%}
+  #atlas article{grid-template-columns:1fr}
+  #atlas canvas{max-height:42vh;object-fit:contain}
+  #atlas section{border:0;border-top:1px dashed #7e867a}
+}
+/* Flat 20 · December 2004 */
+.house{--accent:#ebc690;color:#edebdf}
+.house #menu{background:linear-gradient(90deg,#090a08f2,#111510a1 38%,#10150c08 78%),linear-gradient(0deg,#080a08b3,transparent 28%)}
+.house .titleblock{max-width:90vw}
+.house #menu h1{font:400 clamp(58px,min(9.7vw,15vh),151px)/.93 Georgia,serif;letter-spacing:-.068em}
+.house h1 em{font-size:.77em;color:#e3ddc8}
+.house .titleblock p{color:#d2cfc0}
+.house #location{color:#f7d8a6;max-width:31%}
+.house #objective{font-size:14px;max-width:min(53%,430px);background:linear-gradient(90deg,transparent,#11110dcc);text-wrap:balance}
+.house #narration{font-size:clamp(16px,1.52vw,22px);background:#100f0acf}
+.house #messages{position:absolute;right:3%;top:17%;font:15px monospace;color:#f5c074}
+.house #messages:not(:empty){padding:6px 12px;background:#141610cc}
+.house #speech{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);width:min(740px,94%);max-height:88vh;overflow:auto;pointer-events:auto;background:linear-gradient(112deg,#111512f5,#141510e8);padding:clamp(13px,3vh,28px);border-top:1px solid #dbb67d91;box-shadow:0 12px 52px #0009}
+#speaker{color:var(--accent);font:13px monospace;text-transform:uppercase;letter-spacing:.15em}
+#words{white-space:pre-line;font:clamp(16px,2.4vh,23px)/1.44 Georgia,serif;margin:12px 0 18px}
+.house #answers{display:grid;gap:4px}
+.house #answers button{font-weight:400;text-align:left;background:#272a23;border:none;border-left:2px solid transparent;padding:8px 13px;font-size:clamp(13px,2vh,17px)}
+.house #answers button:is(.selected,:hover){border-left-color:#e6bc7e;background:#d1b8772b;color:#ffe4a8}
+#handset{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;background:#050704b5;pointer-events:auto}
+#handset section{text-shadow:none;background:linear-gradient(105deg,#7e8183,#293341 7%,#171e28 65%,#38424e 94%,#101216);border-radius:24% 24% 20% 20% / 10% 10% 15% 15%;padding:16px 24px 32px;width:min(330px,90vw);border:2px solid #666963;box-shadow:inset 0 0 0 3px #20252b,0 30px 60px #000;text-align:center}
+.earpiece{width:53px;height:7px;margin:0 auto 6px;background:repeating-linear-gradient(90deg,#090908 0 3px,#515357 3px 4px);border-radius:4px}
+#handset section>small{font:bold 12px Arial;letter-spacing:.25em;color:#b8c0c3}
+.lcd{padding:9px 10px 6px;margin:9px 0;border:6px solid #070b0e;border-radius:10px;background:#adc570;color:#1b2b15;box-shadow:inset 2px 3px 8px #2b3c18ba,0 1px 3px #cfcfbf88;text-align:left;font:bold 16px/1.26 "Courier New",monospace}
+#network,#page{font-size:13px;text-align:center}
+#network{margin-bottom:5px;border-bottom:1px solid #40502f;padding-bottom:4px}
+#message{font-weight:500;min-height:6.5em;max-height:10em;overflow:auto;white-space:pre-line;margin:5px 0}
+.keypad,.rocker{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:8px}
+.house #handset button{font:bold 17px sans-serif;background:linear-gradient(#c0c0af,#808c8c 7%,#363e47 71%,#242931);border:1px solid #040609;border-radius:30%;padding:7px 4px;box-shadow:0 2px 2px #000}
+.house #handset .rocker button{font-size:13px;color:#dcf4bb;padding:10px 4px}
+.house #handset button small{display:block;color:#e0e7cf;font:11px/1.4 sans-serif}
+#handset p{font:13px monospace;margin:0}
+@media(max-height:570px){#handset{gap:0}#handset section{zoom:.8}#handset p{display:none}}
+@media(max-height:410px){#handset section{zoom:.62}}
+@media(max-width:720px){.house #menu h1{font-size:14vw}.house #objective{max-width:93%}.house #messages{top:23%}}

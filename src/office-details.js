@@ -232,15 +232,6 @@ export function workstationDetails(box,rod,x,z,face,index,top,{reserveLeft=false
   }
 }
 
-export function chairCover(box,rod,x,z,face,material) {
-  const front=z-.161*face, back=z-.254*face;
-  box(x-.065,.893,back,.31,.255,.029,material);
-  box(x-.078,1.023,z-.208*face,.285,.021,.100,material);
-  box(x-.066,.957,front,.30,.124,.026,material);
-  rod(x-.211,1.012,back,x-.275,.80,back-.017*face,.033,material);
-  rod(x-.275,.80,back-.017*face,x-.251,.714,back-.039*face,.028,material);
-}
-
 export function lowCabinet(box,bounds,x,z,face,width,material='white',topItems='files') {
   box(x,.42,z,width,.78,.40,material);
   box(x,.827,z,width+.04,.031,.445,material);

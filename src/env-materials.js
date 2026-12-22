@@ -13,60 +13,61 @@ function canvasTexture(size, draw, colorSpace=THREE.SRGBColorSpace) {
   return tex;
 }
 
-function panelMaps(kind, random) {
-  const tile = kind==='tile';
-  const panelSize = tile?128:256;
-  const colors = tile?['#a8a095','#a59d91','#a29b90','#aba396']:['#bcbdb3'];
-  const seams = (ctx, n, joint, edge) => {
-    for(let i=0;i<n;i+=panelSize) {
-      ctx.fillStyle=joint;
-      ctx.fillRect(i,0,3,n);ctx.fillRect(0,i,n,3);
-      ctx.fillStyle=edge;
-      ctx.fillRect(i+3,0,1,n);ctx.fillRect(0,i+3,n,1);
-      const last=(i+n-1)%n;
-      ctx.fillRect(last,0,1,n);ctx.fillRect(0,last,n,1);
-    }
-  };
-  const map=canvasTexture(256,(ctx,n)=>{
-    let panel=0;
-    for(let z=0;z<n;z+=panelSize)for(let x=0;x<n;x+=panelSize) {
-      ctx.fillStyle=colors[panel++];
-      ctx.fillRect(x,z,panelSize,panelSize);
-    }
-    if(tile) {
-      for(let i=0;i<80;i++) {
-        const x=random()*n,z=random()*n,r=6+random()*23;
-        ctx.fillStyle=random()<.5?'rgba(75,65,56,.018)':'rgba(220,210,187,.022)';
-        for(let band=8;band>0;band--) {
-          ctx.beginPath();ctx.arc(x,z,r*band/8,0,Math.PI*2);ctx.fill();
-        }
+function repeatPixels(size, data, colorSpace=THREE.NoColorSpace) {
+  const tex=new THREE.DataTexture(data,size,size);
+  tex.colorSpace=colorSpace;
+  tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+  tex.magFilter=THREE.LinearFilter;
+  tex.minFilter=THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;
+  tex.anisotropy=4;
+  tex.needsUpdate=true;
+  return tex;
+}
+
+// Generate a matched albedo and finish in one pass so pores and bevels catch
+// light where they are visible. R is height and G is perceptual roughness.
+function panelMaps(kind,random) {
+  // IMG_6335 / 6343: a grey insert interrupts the pale tiled floor.
+  // Approximate rhythm: one 40 cm square per 2 m. Ceiling panels are 60 cm.
+  const tile=kind==='tile', pitch=tile?96:256, size=tile?pitch*5:pitch;
+  const color=new Uint8Array(size*size*4), heights=new Uint8Array(color.length);
+  const tones=Array.from({length:25},()=>random()*8-4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const i=4*(x+y*size),u=x%pitch,v=y%pitch;
+    const edge=Math.min(u,v,pitch-u,pitch-v);
+    let r,g,b,h,rough;
+    if(tile){
+      const index=Math.floor(x/pitch)+5*Math.floor(y/pitch);
+      const grey=index===12;
+      const fleck=random();
+      const grit=fleck<.04?-25:fleck>.98?19:0;
+      const tone=tones[index]+grit+random()*11-5;
+      r=(grey?112:182)+tone; g=(grey?113:175)+tone; b=(grey?112:162)+tone;
+      h=162+grit*.28+random()*5; rough=106+random()*14+Math.abs(grit);
+      if(edge===1){r-=7;g-=7;b-=7;h=135;rough=133;}
+      if(edge===0){r=116;g=111;b=101;h=43;rough=214;}
+    }else{
+      const pore=random()<.057;
+      const grain=random()*13-6-(pore?36:0);
+      r=191+grain;g=192+grain;b=184+grain;
+      h=145+grain*1.35;rough=pore?245:226;
+      // The white T-bar sits just below the mineral fibre, with a dark reveal.
+      if(edge<=4){
+        const trim=edge===4?114:edge===3?164:183;
+        r=trim;g=trim+2;b=trim-3;
+        h=edge===4?64:edge===3?183:208;
+        rough=edge===4?212:153;
       }
     }
-    for(let i=0;i<(tile?7300:5100);i++) {
-      ctx.fillStyle=random()<.64
-        ? (tile?'rgba(65,59,53,.13)':'rgba(60,62,54,.22)')
-        : 'rgba(230,225,209,.17)';
-      ctx.fillRect(random()*n,random()*n,.5+random()*1.5,.55+random()*.9);
-    }
-    seams(ctx,n,tile?'#716b61':'#858980',tile?'#968e82':'#a3a59b');
-  });
-  // Red stores height, green stores roughness. The grout sits below the
-  // glazed face, while the ceiling grid stands proud of its porous pads.
-  const finish=canvasTexture(256,(ctx,n)=>{
-    ctx.fillStyle=tile?'rgb(163,110,0)':'rgb(137,224,0)';
-    ctx.fillRect(0,0,n,n);
-    for(let i=0;i<(tile?4000:5100);i++) {
-      ctx.fillStyle=tile?'rgba(125,170,0,.26)':'rgba(60,244,0,.54)';
-      ctx.fillRect(random()*n,random()*n,.65+random()*1.3,.5+random()*.9);
-    }
-    if(tile) {
-      for(let i=0;i<115;i++) {
-        ctx.fillStyle='rgba(145,160,0,.34)';
-        ctx.fillRect(random()*n,random()*n,3+random()*22,.55);
-      }
-    }
-    seams(ctx,n,tile?'rgb(53,211,0)':'rgb(200,153,0)',tile?'rgb(117,150,0)':'rgb(166,173,0)');
-  },THREE.NoColorSpace);
+    color[i]=r;color[i+1]=g;color[i+2]=b;color[i+3]=255;
+    heights[i]=h;heights[i+1]=rough;heights[i+3]=255;
+  }
+  const map=repeatPixels(size,color,THREE.SRGBColorSpace), finish=repeatPixels(size,heights);
+  if(tile){
+    map.repeat.setScalar(.5);
+    finish.repeat.copy(map.repeat);
+  }
   return {map,finish};
 }
 
@@ -105,14 +106,45 @@ function surface(kind) {
       }
     }
   });
-  const roughness={wood:.57,vinyl:.49,plaster:.91,stairTread:.73};
-  const relief={plaster:.00061,vinyl:.002,tile:.0032,ceiling:.0038,stairWall:.0008,stairTread:.0025};
+  const roughness={wood:.64,vinyl:.56,plaster:.93,stairTread:.78,fabric:.96};
+  const relief={plaster:.00042,vinyl:.0023,tile:.0025,ceiling:.0041,stairWall:.00065,stairTread:.0025,
+    wood:.0014,fabric:.00065};
   const mat = new THREE.MeshStandardMaterial({
     map,roughness:panels?1:roughness[kind]??.84,roughnessMap:panels?.finish??null,
     bumpMap:panels?.finish??map,bumpScale:relief[kind]??.004,
   });
-  const frequency = kind==='ceiling'?1/.6:kind==='tile'?.82:kind==='wood'?1.9:kind==='stairTread'?2.4:1;
+  const frequency = {ceiling:1/.6,tile:.5,vinyl:1/2.4,wood:1.55,stairTread:2.4,stairWall:2.8,fabric:4}[kind]??1;
   mat.onBeforeCompile = shader => {
+    if(kind==='plaster'){
+      // Continuous projection across adjacent lintels, wall panels and aprons.
+      // Keep the 26 cm paint sample at the same scale on pivoting secret doors.
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+        varying float wallHeight;
+      `).replace('#include <uv_vertex>', `#include <uv_vertex>
+        mat4 wallMatrix=modelMatrix;
+        #ifdef USE_INSTANCING
+          wallMatrix=wallMatrix*instanceMatrix;
+        #endif
+        vec3 wallPoint=(wallMatrix*vec4(position,1.)).xyz;
+        vec3 wallNormal=normalize(mat3(wallMatrix)*normal);
+        wallHeight=mod(wallPoint.y+.1,3.6)-.1;
+        vec2 paintUv=abs(wallNormal.y)>.5 ? wallPoint.xz :
+          vec2(dot(wallPoint.xz,vec2(wallNormal.z,-wallNormal.x)),wallPoint.y);
+        vMapUv=paintUv*(1./.26);
+        vBumpMapUv=vMapUv;
+        #ifdef USE_ROUGHNESSMAP
+          vRoughnessMapUv=vMapUv;
+        #endif
+      `);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+        varying float wallHeight;
+      `).replace('#include <map_fragment>', `#include <map_fragment>
+        float baseShadow=1.-smoothstep(.10,.36,wallHeight);
+        float ceilingShadow=smoothstep(2.84,3.14,wallHeight);
+        diffuseColor.rgb*=1.-.33*baseShadow-.23*ceilingShadow;
+      `);
+      return;
+    }
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
     #ifdef USE_INSTANCING
       vec3 dims=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
@@ -123,26 +155,6 @@ function surface(kind) {
         vRoughnessMapUv=vMapUv;
       #endif
     #endif`);
-    if(kind==='plaster'){
-      // Height in the floor group keeps the contact shadow continuous across
-      // separate lintels, window aprons and wall segments.
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        varying float wallHeight;
-      `).replace('#include <begin_vertex>', `#include <begin_vertex>
-        #ifdef USE_INSTANCING
-          wallHeight=(instanceMatrix*vec4(position,1.)).y;
-        #else
-          wallHeight=1.5;
-        #endif
-      `);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-        varying float wallHeight;
-      `).replace('#include <map_fragment>', `#include <map_fragment>
-        float baseShadow=1.-smoothstep(.10,.36,wallHeight);
-        float ceilingShadow=smoothstep(2.84,3.14,wallHeight);
-        diffuseColor.rgb*=1.-.33*baseShadow-.23*ceilingShadow;
-      `);
-    }
   };
   mat.customProgramCacheKey=()=>kind;
   return mat;
@@ -222,7 +234,7 @@ function eachBoard(draw){
 function floorBoards(image){
   const texture=canvasTexture(floorSize,ctx=>{
     eachBoard((x,y,index)=>{
-      const tint=(index*17%23-11)/145;
+      const tint=(index*17%23-11)/186;
       ctx.save();
       ctx.beginPath();
       ctx.rect(x,y,boardWidth,boardLength);
@@ -235,10 +247,10 @@ function floorBoards(image){
       ctx.globalAlpha=Math.abs(tint);
       ctx.fillRect(x,y,boardWidth,boardLength);
       ctx.globalAlpha=1;
-      ctx.fillStyle='rgba(44,34,26,.54)';
+      ctx.fillStyle='rgba(44,37,32,.39)';
       ctx.fillRect(x,y,1,boardLength);
       ctx.fillRect(x,y,boardWidth,1);
-      ctx.fillStyle='rgba(244,235,219,.26)';
+      ctx.fillStyle='rgba(244,235,219,.14)';
       ctx.fillRect(x+1,y+1,1,boardLength-1);
       ctx.fillRect(x+1,y+1,boardWidth-1,1);
     });
@@ -247,16 +259,43 @@ function floorBoards(image){
   return texture;
 }
 
+// Correct the very different exposures of the four office samples. Retain
+// the grain, without baking the photograph's directional light into the wall.
+function photoAlbedo(image,kind){
+  const [r,g,b,gain]={
+    plaster:[189,187,177,.14],
+    wood:[148,105,64,2.1],
+    doors3:[95,70,48,1.08],
+    vinyl:[149,141,130,.94],
+  }[kind];
+  return canvasTexture(kind==='plaster'?256:512,(ctx,n)=>{
+    ctx.drawImage(image,0,0,n,n);
+    const sample=ctx.getImageData(0,0,n,n),pixels=sample.data;
+    let sum=0;
+    for(let i=0;i<pixels.length;i+=4)sum+=pixels[i]+2*pixels[i+1]+pixels[i+2];
+    const mean=sum/pixels.length;
+    for(let i=0;i<pixels.length;i+=4){
+      const lum=(pixels[i]+2*pixels[i+1]+pixels[i+2])*.25;
+      const detail=(lum-mean)*gain;
+      pixels[i]=r+detail;
+      pixels[i+1]=g+detail;
+      pixels[i+2]=b+detail;
+    }
+    ctx.putImageData(sample,0,0);
+  });
+}
+
 function photoFinish(image,kind){
   const plaster=kind==='plaster', floor=kind==='vinyl';
   return canvasTexture(floor?floorSize:256,(ctx,n)=>{
     ctx.drawImage(image,0,0,n,n);
     const finish=ctx.getImageData(0,0,n,n);
     const {data}=finish;
+    const mid={plaster:187,wood:111,doors3:74,vinyl:142}[kind];
     for(let i=0;i<data.length;i+=4){
-      const value=data[i]*.21+data[i+1]*.72+data[i+2]*.07-128;
-      data[i]=128+value*(plaster?.75:.29);
-      data[i+1]=(plaster?239:189)-value*.46;
+      const value=data[i]*.21+data[i+1]*.72+data[i+2]*.07-mid;
+      data[i]=128+value*(plaster?4:floor?.4:.52);
+      data[i+1]=(plaster?237:floor?194:188)-value*(plaster?1.8:.69);
       data[i+2]=0;
     }
     ctx.putImageData(finish,0,0);
@@ -279,14 +318,42 @@ function photoFinish(image,kind){
   },THREE.NoColorSpace);
 }
 
+function brushedMetal(){
+  const grain=canvasTexture(128,(ctx,n)=>{
+    ctx.fillStyle='rgb(128,197,0)';
+    ctx.fillRect(0,0,n,n);
+    for(let i=0;i<1900;i++){
+      const x=(i*37.27)%n,y=(i*15.37)%n,length=7+(i*5.7)%48;
+      ctx.fillStyle=i%3?'rgba(130,250,0,.68)':'rgba(126,91,0,.7)';
+      ctx.fillRect(x,y,length,.77);
+      if(x+length>n)ctx.fillRect(x-n,y,length,.77);
+    }
+  },THREE.NoColorSpace);
+  // Align polishing lines with the long axis of a rail or extrusion. Vary
+  // roughness only, so thin handles do not need extra normal map samples.
+  const orient=shader=>{
+    shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
+      mat3 brushedAxes=mat3(modelMatrix);
+      #ifdef USE_INSTANCING
+        brushedAxes=mat3(instanceMatrix);
+      #endif
+      vec3 dims=vec3(length(brushedAxes[0]),length(brushedAxes[1]),length(brushedAxes[2]));
+      vec2 span=abs(normal.x)>.5 ? dims.zy : (abs(normal.y)>.5 ? dims.xz : dims.xy);
+      vec2 grainUv=uv*span;
+      vRoughnessMapUv=(span.x>span.y ? grainUv : grainUv.yx)*6.;
+    `);
+  };
+  return {roughnessMap:grain,onBeforeCompile:orient};
+}
+
 export function palette(){
   const solid=(color,roughness=.7,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
   const m=Object.fromEntries(['plaster','wood','ceiling','vinyl','tile','fabric','stairWall','stairTread'].map(k=>[k,surface(k)]));
   Object.assign(m,workstationMaterials());
   Object.assign(m,{
-    white:solid(0xc0c0b5), trim:solid(0x64625b), metal:solid(0x999d9c,.27,.68),
-    stairRail:solid(0x454947,.48,.42), stairNosing:solid(0x575955,.47,.56),
-    black:solid(0x252928), frame:solid(0x353330), plastic:solid(0x777976),
+    white:solid(0xc0c0b5,.51), trim:solid(0x64625b,.64), metal:solid(0xacafae,.39,.75),
+    stairRail:solid(0x545856,.60,.48), stairNosing:solid(0x636661,.58,.61),
+    black:solid(0x252928,.58), frame:solid(0x353330,.48,.14), plastic:solid(0x777976,.55),
     glass:glazing(false), window:glazing(true),
     night:new THREE.MeshStandardMaterial({color:0x11232a,emissive:0x12262c,roughness:.18,metalness:.45}),
     lit:new THREE.MeshStandardMaterial({color:0xe6e5bb,emissive:0xc9d2b2,emissiveIntensity:2.4}),
@@ -295,18 +362,8 @@ export function palette(){
     exitSteel:solid(0xa6a7a0,.74,.15),
     doors3:m.wood.clone(), doors5:m.wood.clone()
   });
-  const brushed=canvasTexture(128,(ctx,n)=>{
-    ctx.fillStyle='rgb(128,217,0)';
-    ctx.fillRect(0,0,n,n);
-    for(let i=0;i<1200;i++){
-      ctx.fillStyle=i%3?'rgba(130,250,0,.4)':'rgba(126,127,0,.5)';
-      ctx.fillRect((i*37.27)%n,(i*15.37)%n,7+(i*5.7)%48,.55);
-    }
-  },THREE.NoColorSpace);
-  for(const key of ['metal','stairRail','stairNosing']){
-    m[key].roughnessMap=brushed;
-    m[key].roughness+=.064;
-  }
+  const brushed=brushedMetal();
+  for(const key of ['metal','stairRail','stairNosing','exitSteel'])Object.assign(m[key],brushed);
   m.exitSteel.map=canvasTexture(256,(ctx,n)=>{
     ctx.fillStyle='#a7a9a0';ctx.fillRect(0,0,n,n);
     for(let i=0;i<5000;i++){
@@ -347,13 +404,8 @@ export function palette(){
   ]){
     loader.load(url.href,tex=>{
       tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.anisotropy=4;
-      const isPlaster=keys[0]==='plaster';
-      const isFloor=keys[0]==='vinyl';
-      const albedo=isPlaster?canvasTexture(256,(ctx,n)=>{
-        ctx.drawImage(tex.image,0,0,n,n);
-        ctx.fillStyle='rgba(180,178,166,.63)';
-        ctx.fillRect(0,0,n,n);
-      }):isFloor?floorBoards(tex.image):tex;
+      const sample=photoAlbedo(tex.image,keys[0]);
+      const albedo=keys[0]==='vinyl'?floorBoards(sample.image):sample;
       const finish=photoFinish(albedo.image,keys[0]);
       finish.repeat.copy(albedo.repeat);
       for(const key of keys){
@@ -363,7 +415,8 @@ export function palette(){
         m[key].roughnessMap=finish;
         m[key].needsUpdate=true;
       }
-      if(albedo!==tex)tex.dispose();
+      if(albedo!==sample)sample.dispose();
+      tex.dispose();
     });
   }
   return m;
