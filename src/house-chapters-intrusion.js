@@ -97,7 +97,7 @@ export function intrusion({s,f,chapter,go,add,tell,cue,sms,dialog,task,hunt,nois
       cue('creak',points.latch);
       task('Тяну на себя…',2.4,()=>{
         cue('slam',points.exit);s.doors.exit=true;go('yard',false);
-        tell(f.anton?'Фары! Антон ждал справа от подъезда.':'На первом этаже справа горел свет. Надо разбудить жильцов!',4);
+        tell(f.anton?'Фары! Антон ждал слева от выхода.':'Слева от выхода горел свет. Надо разбудить жильцов!',4);
       });
     }]
   });
@@ -126,6 +126,6 @@ export function intrusion({s,f,chapter,go,add,tell,cue,sms,dialog,task,hunt,nois
       ]);
     }
   }
-  flight('yard',()=>f.anton?'Бегите к машине Антона справа от подъезда':'Стучите в освещённое окно справа от подъезда',
+  flight('yard',()=>f.anton?'Бегите к машине Антона слева от выхода':'Стучите в освещённое окно слева от выхода',
     ()=>f.anton?{car:['Запрыгнуть в машину',finish]}:{help:['Кричать и стучать в окно',finish]});
 }

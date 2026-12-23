@@ -28,21 +28,27 @@ export function createAI(s,route,{cue=()=>{},tell=()=>{},caught=()=>{}}={}){
     if(distance(source,n)>volume)return;
     if(m.seen>0 && radius<16)return;
     if(!s.chase || radius>=16){
+      const goal=route.approach(source);
+      if(!goal)return;
       m.heard=2.2;
-      if(!m.goal||distance(source,m.goal)>.45||s.aiMode!=='investigate')aim(source,'investigate');
+      if(!m.goal||distance(goal,m.goal)>.45||s.aiMode!=='investigate')aim(goal,'investigate');
     }
   }
   function sees(){
     const d=distance(n,p);
     const facing=((p.x-n.x)*Math.sin(n.yaw)+(p.z-n.z)*Math.cos(n.yaw))/(d||1);
-    const range=s.torch?16:s.crouch?2.45:s.power||p.y===12&&s.lights?9:5;
+    const lit=p.y===12&&p.z>=0&&p.z<7?s.lights:s.power;
+    const range=s.torch?16:s.crouch?2.45:lit?9:5;
     return d<range && (facing>-.02 || d<1.23 || s.torch) && route.clear(n,p);
   }
-  function sawHide(){return s.hunt && (sees() || m.seen>.75 && distance(n,p)<1.9);}
+  function sawHide(){return s.hunt && (sees() || m.seen>.75 && distance(n,p)<1.9 && route.clear(n,p));}
   function plan(){
     if(m.stage===s.stage)return;
     m.stage=s.stage;m.patrol=0;
     if(s.stage==='intruder'){
+      // Entering the apartment reveals the room, not a hiding action
+      // performed earlier behind the locked door.
+      m.hidden=s.hidden;
       if(!m.heard)aim(kitchen,'investigate');
       m.pause=.63;
     }else if(s.stage==='search'){
@@ -90,7 +96,7 @@ export function createAI(s,route,{cue=()=>{},tell=()=>{},caught=()=>{}}={}){
     }
     const dx=next.x-n.x,dz=next.z-n.z,d=Math.hypot(dx,dz);
     if(!d){inspect();return;}
-    const rushing=s.stage==='yard'||(s.stage==='search' && n.y>6.05)||
+    const rushing=s.stage==='yard'||(s.stage==='search' && (n.y>6.05 || s.hidden&&m.waiting>8))||
       (s.stage==='latch'&&m.shown);
     const speed=s.chase?3.29:rushing?2.98:s.aiMode==='investigate'?1.68:1.26;
     const step=Math.min(d,speed*dt),turn=Math.atan2(dx,dz)-n.yaw;
@@ -127,13 +133,23 @@ export function createAI(s,route,{cue=()=>{},tell=()=>{},caught=()=>{}}={}){
       const third=s.stage==='search'&&p.y===6;
       const home=s.stage==='intruder'&&p.y===12;
       if((home || third) && m.waiting>(third?8:4.7) && !m.seen && !m.heard){
-        if(home && (n.z<3.86 || m.waiting>9)){
-          s.hideSafe=true;
-          tell('Он ушёл в комнату. Теперь можно выскользнуть.',4);
-          m.pause=6.4;
-        }else if(third && (n.y>=6 && n.y<7.7 || m.waiting>13)){
-          aim(stairs[3],'search');s.hideSafe=true;
-          tell('Шаги удаляются. Сейчас!',4);
+        if(home){
+          // A distraction at the recorder puts him right across the
+          // escape path from the bed. Let him move on before signalling.
+          const clearExit=s.hidden==='bed'?distance(n,kitchen)<.65:n.z<3.86;
+          if(clearExit){
+            s.hideSafe=true;
+            tell(s.hidden==='bed'?'Он ушёл на кухню. Можно вылезать.':'Он ушёл в комнату. Теперь можно выскользнуть.',4);
+            m.pause=6.4;
+          }else if(!m.goal||distance(m.goal,kitchen)>.1)aim(kitchen,'search');
+        }else if(third){
+          // The next checkpoint freezes him briefly. Wait until he's
+          // physically on the upper flight, clear of either hiding place.
+          if(!m.goal||distance(m.goal,stairs[3])>.1)aim(stairs[3],'search');
+          if(n.y>=7.05){
+            s.hideSafe=true;
+            tell('Шаги удаляются. Сейчас!',4);
+          }
         }
       }
     }

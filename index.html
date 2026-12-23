@@ -11,7 +11,21 @@
 <h1>После<br><em>смены</em><b>.</b></h1>
 <p>Последняя смена окончена. В здании погас свет.<br>Кто-то всё ещё ходит по этажам.</p>
 <div class="actions"><button id="new" class="primary" disabled>Загрузка офиса…</button><button id="continue" hidden>Продолжить</button><button id="lan" disabled>Локальная сеть</button><button id="settings">Настройки</button></div>
+<nav class="episodes" aria-label="Истории Сосновки">
 <a id="winter-link" href="?episode=window">
+<svg viewBox="0 0 74 52" aria-hidden="true">
+<defs><radialGradient id="bulb" cx=".52" cy=".1" r=".92"><stop stop-color="#f8d599"/><stop offset="1" stop-color="#392f23"/></radialGradient></defs>
+<rect width="74" height="52" fill="url(#bulb)"/>
+<path d="M0 26H74V52H0" fill="#35534a"/>
+<path d="M0 0L17 11V52H0M74 0L59 11V52H74" fill="#0d1311" opacity=".7"/>
+<path d="M26 52V14H50V52" stroke="#996e48" stroke-width="2" fill="#291d18"/>
+<path d="M34 19H42M30 35H34" stroke="#ae9062" stroke-width="2"/>
+<path d="M32 5H44" stroke="#fff4ce" stroke-width="3"/>
+<path d="M43 52L44 36Q44 32 49 31L48 25Q50 20 55 24L55 31Q61 32 61 39L63 52" fill="#0d100e"/>
+</svg>
+<span><small>Эпизод 03　/　Зима 2004</small>Сосед с четвёртого</span><b aria-hidden="true">→</b>
+</a>
+<a href="?episode=1998">
 <svg viewBox="0 0 74 52" aria-hidden="true">
 <rect width="74" height="52" fill="#192537"/><path d="M0 26L26 19V52H0M26 9L74 14V52H26" fill="#354153"/>
 <path d="M0 26L26 19M25 9L74 14" stroke="#adbfcb" stroke-width="2"/>
@@ -19,8 +33,8 @@
 <path d="M54 28v6M6 42v6M34 14v6" stroke-width="6" stroke="#ffcd84"/>
 <path d="M6 6h1m8 5h1m3-8h1m19 1h1m18 4h1m8-5h1M9 17h1m10-2h1m50 6h1M1 34h1m41-8h1m-15 9h1" stroke-width="1.5" stroke="white"/>
 </svg>
-<span><small>Эпизод 02　 /　 Зима 2004</small>Сосед с четвёртого</span><b aria-hidden="true">→</b>
-</a></section>
+<span><small>Эпизод 02　/　Зима 1998</small>Окно напротив</span><b aria-hidden="true">→</b>
+</a></nav></section>
 <footer><span>Офисный корпус <b>/</b> Этажи 03—05</span><span>Видеонаблюдение <b>·</b> <time id="clock">21:48:00</time></span></footer>
 </main>
 <div id="hud" hidden><div class="floor">Этаж <b id="level">03</b></div><div id="lan-status" hidden></div><div class="objective"><small id="chapter">Задача</small><span id="objective"></span></div><div id="aim"></div><div id="prompt"></div><div id="toast" role="status"></div><div id="battery"></div><div class="hints">E · действие　 F · фонарь　 M · план　 I · инвентарь　 Esc · пауза</div></div>

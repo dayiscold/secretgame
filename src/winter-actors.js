@@ -317,7 +317,7 @@ export function createWinterActor(kind='killer'){
       geo.morphAttributes.position=[smile];mesh.updateMorphTargets();
     }
   }
-  function pose(time,action='idle',knock=0,friendly=false){
+  function pose(time,action='idle',knock=0,friendly=false,carrying=false){
     const running=action==='run',moving=action==='walk'||running,watch=action==='watch';
     const cycle=(time*(running?1.64:.95))%1,gait=moving?cycle*tau:0;
     const breath=sin(time*(male?2.16:2.86)),turn=sin(time*.8);
@@ -360,6 +360,9 @@ export function createWinterActor(kind='killer'){
       if(visitor&&action==='talk'&&s>0){
         a=-.42+.19*sin(time*3);e=-1.05-.21*turn;spread=.32;twist=-.25;
       }
+      if(visitor&&carrying&&s>0){
+        a=-.21+.027*breath;e=-2.27+.053*turn;spread=.01;roll=-.14;
+      }
       if(visitor&&action==='lamp'&&s<0){a=-2.56;e=-.55;twist=.38*sin(time*6);}
         if(knock && !armed){
           const reach=Math.sqrt(knock);
@@ -392,7 +395,7 @@ export function createWinterActor(kind='killer'){
     }
   }
   pose(0);
-  return {body,pose,dispose(){
+  return {body,pose,rightHand:arms[1].hand,dispose(){
     body.removeFromParent();
     for(const mesh of meshes){mesh.material.dispose();mesh.geometry.dispose();}
     skeleton.dispose();

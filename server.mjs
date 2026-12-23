@@ -60,9 +60,11 @@ server.on('error', error => {
     : error.message);
   process.exitCode = 1;
 });
-server.listen(Number(process.env.PORT || 4173), '0.0.0.0', () => {
+const localOnly = process.argv.includes('--local');
+server.listen(Number(process.env.PORT || 4173), localOnly ? '127.0.0.1' : '0.0.0.0', () => {
   const { port } = server.address();
   console.log('После смены — http://127.0.0.1:' + port);
+  if (localOnly) return;
   for (const address of Object.values(networkInterfaces()).flat()) {
     if (address?.family === 'IPv4' && !address.internal) {
       console.log('В локальной сети — http://' + address.address + ':' + port);

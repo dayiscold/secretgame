@@ -65,10 +65,10 @@ export function blackout({s,f,chapter,go,add,remove,tell,cue,sms,dialog,task,wal
   trash('bottom','Выйти во двор через дверь первого этажа',{
     exit:['Нажать кнопку выхода',()=>{
       cue('switch');s.doors.exit=true;go('dump');
-      tell('Баки стояли слева от подъезда, за сугробом.');
+      tell('Баки стояли справа от подъезда, за сугробом.');
     }]
   });
-  trash('dump','Выбросить пакет в бак слева при выходе',{
+  trash('dump','Выбросить пакет в бак справа при выходе',{
     bin:['Поднять крышку бака',()=>{
       cue('slam',points.bin);remove('Мусор');f.outside=true;f.bin=false;go('figure');
     }]
@@ -86,13 +86,14 @@ export function blackout({s,f,chapter,go,add,remove,tell,cue,sms,dialog,task,wal
     }
     if(f.seen && s.elapsed-f.atWindow>4){
       f.figure=false;f.unknown=true;sms('Неизвестный','Ты дверь-то закрыл?');go('sms');
-    }else if(!f.seen&&s.elapsed>30){
-      tell('Левое окно прямо над подъездом. Нужно отойти от стены и поднять голову.');
+    }else if(!f.seen&&s.elapsed>30&&!f.windowHint){
+      f.windowHint=true;
+      tell('Окно справа над подъездом. Нужно отойти от стены и поднять голову.',7);
     }
   },()=>{f.figure=true;tell('На пятом этаже дрогнул свет. С моей стороны.');});
   trash('sms','Прочитать СМС на телефоне · Tab',{},()=>{
-    if(!s.unread)go('back');
-  },null,{unknown:()=>{cue('breath');tell('Молчание. Только слышно, как кто-то дышит.');go('back');}});
+    if(!s.unread||f.voicemail)go('back');
+  });
   trash('back','Вернуться в подъезд',{
     exit:['Открыть подъезд ключом',()=>{
       cue('dial');s.doors.exit=true;go('flashlight');

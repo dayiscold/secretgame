@@ -97,6 +97,66 @@ test('Вход в шкаф на глазах у соседа заканчива�
   assert.equal(other.s.phase,'play');
 });
 
+test('Стул у магнитофона мешает ходить, но не мешает дотянуться до кассеты',()=>{
+  const {s,r,walk}=scene(at(2.34,12,2.1));
+  assert.ok(r.canReach(s.player,points.tape));
+  assert.equal(r.ground(2.34,2.95,12),null);
+  assert.equal(r.ground(2.34,2.95,6),6);
+  r.move(s.player,0,.85);
+  assert.ok(s.player.z<2.52);
+  walk(at(1.3,12,3.8));
+  s.flags={chair:true};
+  walk(at(2.34,12,2.95));
+  assert.equal(r.ground(.93,.35,0),null);
+  assert.ok(r.canReach(at(.42,0,1.12),points.latch));
+});
+
+test('Свет на лестнице не выдаёт игрока в тёмной комнате, фонарь выдаёт',()=>{
+  const {s,wait}=scene(at(1.13,12,.43));
+  Object.assign(s.neighbor,at(1.13,12,6.1));
+  s.lights=false;
+  wait(.05);
+  assert.equal(s.chase,false);
+  s.torch=true;
+  wait(.05);
+  assert.equal(s.chase,true);
+});
+
+for(const id of ['tv','tape'])test('Сосед подходит к источнику звука за мебелью · '+id,()=>{
+  const {s,ai,wait}=scene(at(0,0,-1));
+  const source=at(...points[id]);
+  ai.noise(source,20);
+  wait(4.7,30);
+  const n=s.neighbor;
+  assert.equal(n.y,12);
+  assert.ok(Math.hypot(n.x-source.x,n.z-source.z)<.75);
+});
+
+test('Взломщик не видел, как игрок спрятался под кроватью до открытия двери',()=>{
+  const {s,ai,wait,walk}=scene({...hides.bed.leave});
+  s.hidden='bed';
+  ai.noise(at(...points.tape),21);
+  wait(9,30);
+  assert.equal(s.phase,'play');
+  assert.equal(s.hideSafe,true);
+  assert.ok(s.neighbor.x<-.5);
+  s.hidden=null;s.stage='escape';
+  walk(at(0,12,7.7),{run:true,noise:true,fps:30});
+});
+
+test('Сигнал покинуть кладовку даётся после ухода соседа с площадки',()=>{
+  const {s,wait}=scene({...hides.storeHide.leave});
+  s.stage='search';s.hidden='storeHide';
+  wait(7.96,30);
+  // Model arrival at the doorway just before the eight-second mark.
+  Object.assign(s.neighbor,at(-1.98,6,8.2));
+  wait(.1,30);
+  assert.ok(!s.hideSafe);
+  wait(4,30);
+  assert.ok(s.hideSafe);
+  assert.ok(s.neighbor.y>=7.05);
+});
+
 for(const fps of [30,60])test('Побег после двух укрытий, '+fps+' кадров/с',()=>{
   const {s,wait,walk}=scene({...hides.closet.leave});
   s.hidden='closet';wait(7,fps);

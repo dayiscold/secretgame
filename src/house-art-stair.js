@@ -10,7 +10,7 @@ const colors=[0x498078,0x597c73,0x5c7764,0x467671,0x477672];
 // void. Landing walls are split where the storeroom and both apartments open.
 export function stairwell(root,art,lights){
   const m=buildingMaterials(),{at,box,cyl,card,rod,orb,shadow,bend,flush}=builder(root,art);
-  const panel=plaques(),doors=[],lamps=[];
+  const panel=plaques(),doors=[];
   const iron=[m.steel,black],brass=[m.steel,metal],snow=[m.paint,cream];
   const concrete=[m.slab,0xaba498];
   const lit=new T.MeshBasicMaterial({color:0xffe6aa});
@@ -153,6 +153,8 @@ export function stairwell(root,art,lights){
       for(const h of [.18,.87,.954])box(k*.071,mid+h,10.5,h>.9?.082:.04,.05,3.39,h>.9?wood:iron,0,0,tilt);
     }
     lamp(y+4.108,12.737);
+    // Cold spill from the landing windows when the common circuit fails.
+    lights.push({x:0,y:y+3.45,z:13.12,power:1.55,color:0x9ebdff,room:'window'});
     box(0,y+3.607,13.515,2.14,1.784,.16,[m.paint,0x938872]);
     for(const x of [-.669,0,.669])for(const dy of [3.32,4.12])
       card(x,y+dy,13.427,.61,dy<4?1.034:.454,m.frost,PI);
@@ -211,16 +213,23 @@ export function stairwell(root,art,lights){
   flush(cover);
   cyl(1.317,3.089,7.831,.05,.38,black,.05,turn);
   cyl(1.317,3.089,8.039,.082,.092,brass,.048,turn);
-  cyl(1.317,3.089,8.094,.068,.024,lit,.067,turn);
+  cyl(1.317,3.089,8.094,.068,.024,new T.MeshBasicMaterial({color:0xffe6aa}),.067,turn);
   flush(torch);
+  const spill={x:1.22,y:3.26,z:8.39,power:0,color:0xffcc88,room:'torch'};
+  lights.push(spill);
+  let previous;
   return (time,s)=>{
+    const dt=time-previous;
+    previous=time;
     const powered=s.power!==false;
     lit.color.setHex(powered?0xffe6aa:0x18202d);
     cover.rotation.y=powered&&!s.flags.panel?0:-1.71;
-    torch.visible=!powered&&!s.flags.panel;
+    torch.visible=!powered&&!s.flags.panel&&!!s.flags.outside;
+    spill.power=torch.visible?1.18:0;
     for(const d of doors){
       const target=s.doors[d.id]?1:0;
-      d.a=target;
+      const step=dt>=0?dt*(s.hunt?8:5):1;
+      d.a+=T.MathUtils.clamp(target-d.a,-step,step);
       d.hinge.rotation.y=d.yaw+d.a*d.angle;
     }
   };

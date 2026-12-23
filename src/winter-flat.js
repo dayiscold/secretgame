@@ -295,7 +295,8 @@ export function buildWinterFlat(scene,quality,{floor=2,surfaces,year=1998}={}){
       orb(x+.131*dx,v+.016,z+.131*dz,.044,.017,.106,i%2?0x47632d:0x647741,angle,.21);
     }
   }
-  pot(-2.78,.801,.09);pot(1.15,.801,.10);pot(2.42,.801,.10);
+  pot(-2.78,.801,.09);
+  if(!home){pot(1.15,.801,.10);pot(2.42,.801,.10);}
   // Cooker, enamel sink, wall cupboards and an old single-door refrigerator.
   at(-3.95,0,2.2,turn,()=>{
     box(.41,1.28,.016,2.66,.86,.032,art.tile);

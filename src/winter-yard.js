@@ -319,7 +319,9 @@ export function buildWinterYard(scene,quality,{openFloors=[2],year=1998}={}){
     pools.push([x,end,5.85,0xffa256]);
     lamps.push({halo,bulb});
   }
-  streetlamp(-6.43,-13.26,1);streetlamp(6.7,-6.49,-1);
+  streetlamp(-6.43,-13.26,1);
+  // Keep the kitchen window in view on the walk back from the bins.
+  streetlamp(year===2004?10.95:6.7,-6.49,-1);
 
   function bench(x,z,dir){
     solid(x,z,2.17,.71);

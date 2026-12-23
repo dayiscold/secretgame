@@ -12,11 +12,17 @@ function position(p){
   return {x,y,z};
 }
 export function validHouseSave(s){
-  const validPoint=p=>p&&[p.x,p.y,p.z,p.yaw,p.pitch].every(Number.isFinite);
+  const point=p=>p&&[p.x,p.y,p.z].every(Number.isFinite);
+  const actor=p=>point(p)&&[p.yaw,p.pitch].every(Number.isFinite);
+  const record=obj=>obj&&typeof obj==='object'&&!Array.isArray(obj);
   return !!(s?.version===1 && s.phase==='play' && typeof s.stage==='string' && s.stage &&
-    Number.isFinite(s.time) && Number.isFinite(s.elapsed) && validPoint(s.player) && validPoint(s.neighbor) &&
-    s.flags && s.doors && Array.isArray(s.freeDoors) && Array.isArray(s.items) && Array.isArray(s.messages) &&
-    (!s.hidden||Object.hasOwn(hides,s.hidden)));
+    [s.time,s.elapsed,s.eyeHeight,s.effort,s.lean,s.motion,s.alarm,s.neighbor?.anim].every(Number.isFinite) &&
+    actor(s.player) && actor(s.neighbor) && (!s.phoneAt||point(s.phoneAt)) &&
+    record(s.flags) && record(s.doors) && Object.keys(doors).every(id=>typeof s.doors[id]==='boolean') &&
+    Array.isArray(s.freeDoors) && s.freeDoors.every(id=>Object.hasOwn(doors,id)) &&
+    Array.isArray(s.items) && s.items.every(item=>typeof item==='string') &&
+    Array.isArray(s.messages) && s.messages.every(m=>typeof m?.text==='string'&&typeof m.name==='string') &&
+    (s.hidden===null||Object.hasOwn(hides,s.hidden)) && createStory(s,{}).hasStage(s.stage));
 }
 
 // Single source for the listener, the flashlight and the view through doors.
@@ -24,8 +30,12 @@ export function eyes(s){
   if(s.peeking)return peephole;
   if(s.hidden){
     const h=hides[s.hidden];
-    return {...h,yaw:h.yaw+s.lean*.42,pitch:h.pitch??0,
-      x:h.x-.078*s.lean*Math.cos(h.yaw),z:h.z+.078*s.lean*Math.sin(h.yaw)};
+    // Pivot around the slit between the doors so the view through it
+    // stays centred when leaning to look down the corridor.
+    const turn=s.lean*.42;
+    const offset=Math.tan(turn)*(s.hidden==='storeHide'?.31:.092);
+    return {...h,yaw:h.yaw+turn,pitch:h.pitch??0,
+      x:h.x+offset*Math.cos(h.yaw),z:h.z-offset*Math.sin(h.yaw)};
   }
   const p=s.player;
   return {...p,y:p.y+s.eyeHeight};
@@ -107,10 +117,11 @@ export function createHouseGame(world,{sound=()=>{},store=()=>{}}={},checkpoint=
   story.init(resume);
 
   function phone(id){
-    if(conversation||s.phase!=='play'||s.phoneAt)return;
+    if(conversation||task||s.phase!=='play'||s.phoneAt)return;
     if(id==='silent'){
       s.silent=!s.silent;cue('buzz');
     }else if(id==='alarm'){
+      if(!s.hunt)return;
       if(s.hidden||s.peeking){tell('Надо положить его где-нибудь подальше от укрытия.');return;}
       s.phoneAt={x:p.x,y:p.y+.06,z:p.z};
       s.alarmAt=s.time+8;cue('phone');
@@ -139,7 +150,8 @@ export function createHouseGame(world,{sound=()=>{},store=()=>{}}={},checkpoint=
       n.action='idle';s.destination=null;
     }
     if(distance(n,p)<4){
-      const a=Math.atan2(p.x-n.x,p.z-n.z)-n.yaw;
+      const look=s.peeking?peephole:p;
+      const a=Math.atan2(look.x-n.x,look.z-n.z)-n.yaw;
       n.yaw+=Math.atan2(Math.sin(a),Math.cos(a))*Math.min(1,dt*4);
     }
   }
@@ -200,6 +212,7 @@ export function createHouseGame(world,{sound=()=>{},store=()=>{}}={},checkpoint=
   }
   function light(){
     if(!s.hidden&&!s.peeking&&s.phase==='play'&&!conversation){
+      if(!s.flags.panel){tell('У меня пока нет фонаря.',2);return;}
       s.torch=!s.torch;cue('switch');noise(p,1.4);
     }
   }
@@ -214,8 +227,10 @@ export function createHouseGame(world,{sound=()=>{},store=()=>{}}={},checkpoint=
     const f=input.forward||0,r=input.right||0,length=Math.hypot(f,r);
     s.crouch=!!input.crouch;
     s.eyeHeight+=((s.crouch?1.02:1.6)-s.eyeHeight)*Math.min(1,dt*12);
-    const running=length&&input.run&&!s.crouch&&s.effort>0;
+    if(s.effort>=.24)s.exhausted=false;
+    const running=length&&input.run&&!s.crouch&&!s.exhausted&&s.effort>0;
     s.effort=clamp(s.effort+dt*(running?-.085:.15),0,1);
+    if(!s.effort)s.exhausted=true;
     if(!length)return;
     const {x,z,yaw}=p;
     const step=(running?4.21:s.crouch?.94:1.84)*dt/length;

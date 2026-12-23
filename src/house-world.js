@@ -43,8 +43,8 @@ export function buildHouse(scene,quality){
     guest.root.visible=z<.1||Math.abs(y-7.5)<3.7;
     home.root.visible=z<.1||y>9;
     if(home.root.visible)home.update(time,{
-      lights:s.lights,tv:s.tv,channel:f.channel,kettle:f.pot&&!f.meal&&!f.dishes,
-      dishes:!f.meal&&s.stage!=='dishes',changed:f.changed,
+      lights:s.lights,tv:s.tv,channel:f.channel,kettle:f.pot&&!f.meal&&!f.dishes&&s.stage!=='dishes',
+      dishes:s.stage!=='dishes',changed:f.changed,
       todo:s.stage==='dishes'&&s.busy?{id:'dishes'}:null
     });
     if(guest.root.visible)guest.update(time,guestState);
@@ -62,7 +62,8 @@ export function buildHouse(scene,quality){
       if(l.room==='yard'&&inside)gain=0;
       if(l.room==='stair'&&!stair&&z>0&&y>5&&!s.doors.flat)gain=0;
       l.watt=power*gain;
-      l.rank=l.watt/(1+d);
+      // The window must remain backlit even from across the yard.
+      l.rank=f.figure && l.room==='home' && l.watt && z<0?l.watt:l.watt/(1+d);
     }
     lights.sort((a,b)=>b.rank-a.rank);
     pool.forEach((lamp,i)=>{

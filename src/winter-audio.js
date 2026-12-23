@@ -322,7 +322,8 @@ export function createWinterAudio(levels,house=false){
     if(house&&!end){
       const indoors=player.z>0&&player.z<7&&player.y>11.8;
       set(hum.gain,indoors&&s.lights?.042:0);
-      set(hiss.level,indoors&&s.flags.pot&&!s.flags.meal?.045:0);
+      const cooking=s.flags.pot&&!s.flags.meal&&!s.flags.dishes&&s.stage!=='dishes';
+      set(hiss.level,indoors&&cooking?.045:0);
       set(staticNoise.level,s.tv&&indoors?(s.hidden?.021:.096):0);
       if(s.time>=nextTick){
         nextTick=Math.floor(s.time)+1;

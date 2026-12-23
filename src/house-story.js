@@ -2,6 +2,20 @@ import {evening} from './house-chapters-evening.js';
 import {blackout} from './house-chapters-blackout.js';
 import {intrusion} from './house-chapters-intrusion.js';
 
+// Checkpoints store discovery flags. Rebuild the notebook from them so
+// an older save has the same readable entries as a fresh playthrough.
+const clues={
+  invoice:['Чужая квитанция','Из подкладки выпал розовый клочок. «Дубликат квартирного ключа, 2 шт. Заказчик В. П. Четверг». Вчера я сушил куртку в общем коридоре.'],
+  voicemail:['Обратный звонок','В трубке тихо играет заставка местных новостей. Через секунду я слышу, как повторяю своё «алло». Кто-то держит второй телефон у микрофона.'],
+  cut:['Свежий срез','У петли висит оборванный провод. На изоляции два одинаковых надреза. Я видел такие следы у себя на складе после кражи.'],
+  ledger:['Журнал дежурств','Вместо графика уборки на развороте моя фамилия. Слева записано, когда я ухожу, справа — когда возвращаюсь. Два разных почерка.']
+};
+export function notebook(s){
+  const notes=Object.keys(clues).filter(key=>s.flags[key]).map(key=>clues[key]);
+  const items=s.items.filter(item=>!notes.some(([name])=>name===item));
+  return {items,notes};
+}
+
 // Keep only serializable facts on the game state. Recreate the action
 // closures on load without replaying a line, an SMS or a visitor's entrance.
 export function createStory(s,api){
@@ -28,10 +42,13 @@ export function createStory(s,api){
     const stage=s.stage;
     hold(label,seconds,()=>{if(s.stage===stage)done();});
   }
-  function evidence(key,name,text){
+  function evidence(key){
+    const [name,text]=clues[key];
     f[key]=true;
     add(name);
-    dialog(name,text,[['Запомнить',()=>{}]]);
+    // Keep the safe retry point during the break-in and the chase.
+    if(!f.threat)save();
+    dialog(name,text,[['Записать в блокнот',()=>{}]]);
   }
   function chapter(chapter){
     return (id,goal,actions={},tick,enter,phone={})=>{
@@ -59,14 +76,14 @@ export function createStory(s,api){
         s.lights=!s.lights;cue('switch');
       }];
       if(!f.invoice && f.coat)a.coat=['Проверить карманы',()=>{
-        evidence('invoice','Чужая квитанция','Из подкладки выпал розовый клочок. «Дубликат квартирного ключа, 2 шт. Заказчик В. П. Четверг». Вчера я сушил куртку в общем коридоре.');
+        evidence('invoice');
       }];
     }
     if(f.panel && !f.cut && !s.hunt)a.panel??=['Проверить щиток',()=>{
-      evidence('cut','Свежий срез','У петли висит оборванный провод. На изоляции два одинаковых надреза. Я видел такие следы у себя на складе после кражи.');
+      evidence('cut');
     }];
     if(!f.ledger && s.doors.store)a.archive=['Заглянуть в журнал',()=>{
-      evidence('ledger','Журнал дежурств','Вместо графика уборки на развороте моя фамилия. Слева записано, когда я ухожу, справа — когда возвращаюсь. Два разных почерка.');
+      evidence('ledger');
     }];
     return a;
   }
@@ -83,7 +100,7 @@ export function createStory(s,api){
     if(response){response();return;}
     if(id==='unknown' && f.unknown){
       if(f.voicemail){tell('Номер больше не обслуживается.');return;}
-      cue('breath');evidence('voicemail','Обратный звонок','В трубке тихо играет заставка местных новостей. Через секунду я слышу, как повторяю своё «алло». Кто-то держит второй телефон у микрофона.');
+      cue('breath');evidence('voicemail');
       return;
     }
     if(id==='police' && f.threat){
@@ -101,5 +118,5 @@ export function createStory(s,api){
   }
   function objective(){return value(scenes.get(s.stage)?.goal)??'';}
   function update(dt){scenes.get(s.stage)?.tick?.(dt);}
-  return {init,targets,objective,phone,update,use};
+  return {init,targets,objective,phone,update,use,hasStage:id=>scenes.has(id)};
 }

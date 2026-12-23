@@ -1,6 +1,7 @@
 import {initialQuality} from './graphics.js';
 import {createHouseGame,houseSave,validHouseSave,eyes} from './house-game.js';
 import {createHouseView} from './house-view.js';
+import {notebook} from './house-story.js';
 import {createWinterAudio} from './winter-audio.js';
 
 const $=id=>document.getElementById(id);
@@ -19,7 +20,7 @@ if(!validHouseSave(checkpoint))checkpoint=null;
 document.body.classList.add('house');
 canvas.setAttribute('aria-label','Сосед с четвёртого. Сосновка, Лесная, 8');
 menu.innerHTML=`
-<header><a href="./">←　После смены</a><span class="feed"><i></i>Эпизод 02</span></header>
+<header><a href="./">←　После смены</a><span class="feed"><i></i>Эпизод 03</span></header>
 <section class="titleblock">
   <div class="eyebrow"><span></span>Сосновка　/　24 декабря 2004</div>
   <h1>Сосед<br><em>с четвёртого</em></h1>
@@ -33,6 +34,7 @@ hud.innerHTML=`
   <div id="prompt"></div><div id="narration" role="status"></div>
   <div class="hints" id="controls"></div><div id="autosave"></div>
   <div id="messages"></div>
+  <div id="stamina" hidden><div></div></div>
   <section id="speech" hidden><small id="speaker"></small><p id="words"></p><div id="answers"></div></section>
   <div id="handset" hidden>
     <section>
@@ -91,6 +93,7 @@ function start(data){
 }
 function show(name,heading,lines,actions){
   mode=name;unlock();hud.hidden=true;
+  modal.classList.toggle('notebook',name==='notes');
   if(name!=='won')audio?.pause();
   panel.replaceChildren();
   const h=document.createElement('h2');h.textContent=heading;panel.append(h);
@@ -105,15 +108,29 @@ function show(name,heading,lines,actions){
   if(!modal.open)modal.showModal();
 }
 const retry=()=>start(checkpoint);
+function notes(){
+  const {items,notes:entries}=notebook(game.state);
+  show('notes','Записи Сергея',[
+    game.objective(),
+    items.length?'С собой — '+items.join(', '):'Карманы пусты.',
+    ...(!entries.length?['Пока ничего необычного.']:[])
+  ],[['Вернуться в игру',play]]);
+  const list=document.createElement('dl');
+  for(const [name,body] of entries){
+    const dt=document.createElement('dt'),dd=document.createElement('dd');
+    dt.textContent=name;dd.textContent=body;list.append(dt,dd);
+  }
+  if(entries.length)panel.querySelector('button').before(list);
+  modal.scrollTop=0;
+}
 function pause(){
   if(mode!=='play')return;
   show('pause','Пауза',[
     game.objective(),
-    'WASD — идти, Shift — бежать, C — красться. E или щелчок — действие. F — фонарь. Обзор мышью, стрелками или перетаскиванием.',
-    'Tab — телефон и СМС. В укрытии Q и E — выглянуть, R — выйти.',
-    game.state.items.length?'С собой — '+game.state.items.join(', '):'',
+    'WASD — идти, Shift — бежать, C — красться. E или щелчок — действие. F — фонарь после получения. Обзор мышью, стрелками или перетаскиванием.',
+    'Tab — телефон и СМС. I — вещи и записи. В укрытии Q и E — выглянуть, R — выйти.',
     storageOK?'Прогресс сохраняется автоматически.':'Сохранение доступно до закрытия страницы.'
-  ].filter(Boolean),[['Вернуться',play],['С контрольной точки',retry],['В меню эпизода',title]]);
+  ],[['Вернуться',play],['Вещи и записи',notes],['С контрольной точки',retry],['В меню эпизода',title]]);
 }
 function finish(){
   if(game.state.phase==='lost'){
@@ -133,7 +150,7 @@ $('begin').onclick=()=>{
 $('resume').onclick=retry;
 modal.oncancel=e=>{
   e.preventDefault();
-  if(mode==='pause')play();
+  if(mode==='pause'||mode==='notes')play();
   else if(mode==='confirm')title();
 };
 
@@ -166,6 +183,7 @@ $('handset').onclick=e=>{
 };
 function openPhone(){
   const s=game.state;
+  if(game.task)return;
   if(s.phoneAt){s.text='Я оставил телефон на полу.';s.until=s.time+2.5;return;}
   phone=true;s.unread=0;messageIndex=Math.max(0,s.messages.length-1);
   unlock();updatePhone();refresh();
@@ -203,9 +221,15 @@ function refresh(){
   text('narration',cut?'':s.text);
   text('autosave',!cut&&s.time<saveUntil?(storageOK?'✓  Сохранено':'Сохранено до закрытия страницы'):'');
   text('messages',!cut&&s.unread?'✉　'+s.unread+'　 Tab':'');
+  const stamina=$('stamina');
+  stamina.hidden=!!cut||s.hidden!==null||s.peeking||s.effort>=1;
+  if(!stamina.hidden){
+    stamina.firstElementChild.style.transform='scaleX('+s.effort+')';
+    stamina.classList.toggle('tired',!!s.exhausted);
+  }
   const help=s.hidden?'Q / E　Выглянуть　·　R　Выйти':s.peeking?'E　Отойти':
-    s.time<25?'WASD　Идти　·　E　Действие　·　Tab　Телефон　·　Esc　Пауза':
-    s.hunt?'C　Тише　·　Shift　Бег　·　Tab　Телефон':!s.power?'F　Фонарь　·　Tab　Телефон':'';
+    s.time<25?'WASD　Идти　·　E　Действие　·　Tab　Телефон　·　I　Записи　·　Esc　Пауза':
+    s.hunt?'C　Тише　·　Shift　Бег　·　Tab　Телефон':!s.power&&s.flags.panel?'F　Фонарь　·　Tab　Телефон':'';
   text('controls',cut?'':help);
 }
 function input(){
@@ -218,6 +242,7 @@ function input(){
 }
 function use(){game.use();refresh();}
 window.addEventListener('keydown',e=>{
+  if(mode==='notes'&&e.code==='KeyI'&&!e.repeat){play();return;}
   if(mode!=='play')return;
   if(['Tab','Space','Enter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat||game.state.phase!=='play')return;
@@ -236,6 +261,7 @@ window.addEventListener('keydown',e=>{
     return;
   }
   if(code==='Tab'){openPhone();return;}
+  if(code==='KeyI'){notes();return;}
   if(code==='KeyE'&&!game.state.hidden){use();return;}
   if(code==='KeyR'){game.leave();return;}
   if(code==='KeyF')game.light();
